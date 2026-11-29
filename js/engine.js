@@ -127,11 +127,25 @@ const Player = {
         this.yaw = spawn.yaw;
         this.pitch = 0;
         this.stun = 0;
+        this.slowK = 1;
+        this.slowT = 0;
         this.crouching = false;
         this.crouchK = 0;
         this.moveScale = 1;
         this.noJump = false;
         this.syncCamera();
+    },
+
+    // Slowed by an enemy (`Players.slow`): move speed is multiplied by `slowK` for `slowT` seconds.
+    // The strongest slow that is still running wins, and the longest time.
+    slowK: 1,
+    slowT: 0,
+    slow(k, dur) {
+        this.slowK = this.slowT > 0 ? Math.min(this.slowK, k) : k;
+        this.slowT = Math.max(this.slowT, dur);
+    },
+    slowScale() {
+        return this.slowT > 0 ? this.slowK : 1;
     },
 
     // Set every frame by Arsenal from the held weapon (`def.move`), e.g. a hammer slam that commits
@@ -215,7 +229,10 @@ const Player = {
         const str = (Keys.held('right') ? 1 : 0) - (Keys.held('left') ? 1 : 0);
         this.crouching = Keys.held('crouch');
         this.crouchK += ((this.crouching ? 1 : 0) - this.crouchK) * (1 - Math.exp(-CONFIG.crouch.rate * dt));
-        const speed = (this.crouching ? CONFIG.crouch.speed : Keys.held('sprint') ? CONFIG.sprint : CONFIG.walk) * this.moveScale;
+        if (this.slowT > 0) {
+            this.slowT = Math.max(0, this.slowT - dt);
+        }
+        const speed = (this.crouching ? CONFIG.crouch.speed : Keys.held('sprint') ? CONFIG.sprint : CONFIG.walk) * this.moveScale * this.slowScale();
 
         const sin = Math.sin(this.yaw);
         const cos = Math.cos(this.yaw);

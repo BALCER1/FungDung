@@ -75,9 +75,10 @@ All files are classic scripts loaded in order by `Proj.html`. They share one glo
 | `js/players.js` | `Players`: list of player records (local one mirrors `Player`/`Vitals`/`Arsenal`), `Players.hurt` (the one damage function) |
 | `js/damage-numbers.js` | `DamageNumbers`: floating damage numbers for the local player's own hits (Settings > Display) |
 | `js/enemies/nav.js` | `NavGrid`: grid, A*, flow fields, line of sight |
-| `js/enemies/enemy-kit.js` | `Memory`, `Enemy`, `Pack`, `HiveMind`, `Enemies`, `CommFX`, `DevView` |
+| `js/enemies/enemy-kit.js` | `Memory`, `Enemy`, `Pack`, `HiveMind`, `Enemies`, `CommFX`, `EnemyShots` (enemy projectiles), `Hazards` (lingering area effects), `DevView` |
 | `js/enemies/shellcap.js` | `ShellcapKit`, `Shellcap` (model, damage, animation), `ShellcapMind` (AI) |
 | `js/enemies/capling.js` | `CaplingKit` (geometry, helmet styles, mycelium), `Capling` (armoured fungal colony worker minion), `CaplingMind` (one shared colony brain) |
+| `js/enemies/hoardmane.js` | `HoardmaneKit` (body, mane, trash pile, items), `Hoardmane` (rare hoarding brute, mini-boss), `HoardmaneMind` (its own brain: predictive aim, positioning, fleeing, digs items out of its pile), its `EnemyShots` / `Hazards` kinds, `HOARDMANE_DEF` |
 | `js/map.js` | `RunMap` (run graph), `MapView` (2D map screen) |
 | `js/net.js` | `Net`: PeerJS connection, host and guest roles, roster, lobby heartbeat, message handlers |
 | `js/lobby.js` | `Lobby`: Multiplayer, Host, Join and Lobby screens, invite links |
@@ -90,7 +91,8 @@ All files are classic scripts loaded in order by `Proj.html`. They share one glo
 - Global names are shared across files. Already taken: `rand`, `randInt` (map.js), `GRAV`,
   `clamp01`, `clampN`, `wrapAngle`, and scratch objects `_ev`, `_ev2`, `_sv`, `_sv2`, `_wv`, `_wq`,
   `_hp`, `_hq`, `_hs`, `_hm`, `_bm`, `_bn`, `_bv`, `_ik`, `_qa`, `_qb`, `_qf`, `_eu`, `_gfv`, `_gfv2`,
-  `_gfq`, `_gfm`, `_gfs`, `_gfc`. A new file that declares one of these with `const` breaks the page.
+  `_gfq`, `_gfm`, `_gfs`, `_gfc`, `_hdv`, `_hdv2` (hoardmane.js). A new file that declares one of these
+  with `const` breaks the page.
 - `Game.state` is both "which screen is showing" and "is the simulation running". In singleplayer
   the sim only ticks in `'playing'`, and losing pointer lock sets `'paused'`. While `Coop.running`
   it also ticks in `Game.liveStates` (paused, options, mapview, entering, map), with `Input.keys`
@@ -177,6 +179,11 @@ All files are classic scripts loaded in order by `Proj.html`. They share one glo
 - All damage and knockback to a player goes through `Players.hurt(player, amount, opts)`. It
   rounds, applies `Players.damageScale`, and either applies it locally or calls
   `Players.onRemoteHurt`.
+- Slows go through `Players.slow(player, k, seconds)` (`k` = speed multiplier, 0.45 = 45%). Local:
+  `Player.slow` (the strongest running slow wins, the longest time); remote: `Players.onRemoteSlow`,
+  Coop's `slow` message. `Player.update` multiplies the move speed by `Player.slowScale()` on top of
+  `moveScale`. Vitals shows green drips and a SLOWED tag. Not skipped for god mode (it never deals
+  damage), skipped for downed players.
 - Shots carry `shot.by` (the shooting player record). Noise carries `by` too.
 - Enemies have `e.id` (1..n per room, in spawn order) and `Enemies.get(id)`. Shellcap parts have
   ids: plates use their name, other parts use an index. `e.partById(id)` returns `{ part, mesh }`.
@@ -270,7 +277,11 @@ All files are classic scripts loaded in order by `Proj.html`. They share one glo
 - Each net tick the host sends `es` to every guest in its room: `s` is a flat array of 15 integers
   per enemy (layout in `Enemy.packNet` / `applyNet`), `e` is a list of events.
 - Events are arrays starting with a code: `h` hit, `k` kick, `d` death, `a` action, `p` plates,
-  `v` comm vines. The host records them with `Enemies.emit` (only while `Enemies.record`).
+  `v` comm vines, `n` new enemy mid-fight (same row as `fullState`, from `Enemies.spawnLive`),
+  `f` / `x` enemy projectile fired / hit (`EnemyShots`), `z` area effect and `q` trap sprung (`Hazards`). The host records
+  them with `Enemies.emit` (only while `Enemies.record`).
+- `Enemies.INTENTS` is sent by index: only ever add to the end (`sit`, `hold`, `dig`, `throw`, `rage`
+  were added for the Hoardmane).
 - Actions: the host sends the whole action object when it is created or when a non-volatile field
   changes (`Enemies.VOLATILE` lists fields the puppet works out itself). Vector3 values survive the
   trip. The puppet advances `action.t` locally and is corrected from the snapshot.
@@ -286,7 +297,10 @@ All files are classic scripts loaded in order by `Proj.html`. They share one glo
   (`Enemies.remoteShot`), then replies `hm` with the hit marker kind and `d`, the health taken off
   each enemy (`Enemies.dealt` collects it on `shot.dealt`), which the guest shows as damage numbers.
 - Enemy hits on a guest: `Players.hurt` on the host calls `Players.onRemoteHurt`, which sends
-  `hurt`. The guest applies it with `Players.applyLocal`.
+  `hurt`. The guest applies it with `Players.applyLocal`. Slows the same way: `Players.slow` ->
+  `Players.onRemoteSlow` -> `slow` message -> `Players.applySlow` on the guest.
+- `Enemies.remoteShot` accepts a hit point up to `max(5, e.height + 1.5)` m from the enemy's feet
+  (5 m for everything shorter than the Hoardmane).
 - Scaling: `Enemies.partySize` is set by `Coop.hostPick` and read once in `Enemies.load`. It sets
   `Enemies.countScale`, `Enemies.healthScale` and `Players.damageScale` for that room, from
   `CONFIG.coopEnemyCount`, `CONFIG.coopEnemyHealth` and `CONFIG.coopEnemyDamage`.
@@ -367,6 +381,139 @@ in `CONFIG.caplings`. Loads after shellcap.js and reuses its `SHELL_VS`, `HEAD_M
 - Co-op: standard puppet path. Uses the base 15-int `packNet`; `packState` is the four plate
   percentages and the helmet style; hit events use the same kind indices as the Shellcap.
 
+## Enemy projectiles, area effects and slow (shared, enemy-kit.js)
+
+- `EnemyShots`: thrown and lobbed enemy projectiles with gravity. A type registers a kind once:
+  `EnemyShots.register(kind, { radius, gravity, life, spin, mesh(), trail(p, dt), burst(p, point),
+  hit(p, point, player) })`. The host calls `EnemyShots.fire(kind, from, vel, byEnemy, data)`; it flies
+  in 0.2 m sub-steps, hits the room (colliders, floor, bounds) or a player in `Enemies.targets` (a
+  capsule from the feet to the eye), then runs `burst` (looks, every client) and `hit` (host only:
+  gameplay, always through `Players.hurt` / `Players.slow` / `Hazards.spawn`). `p.data` carries the
+  thrower's numbers. Ids are stable per room. Events `f` (id, kind, start, velocity, thrower) and `x`
+  (id, kind, point); a guest flies a copy and bursts it when `x` arrives (or 1.2 s after its copy
+  landed). The group lives under `scene`, not `Game.room.group`, so player shots pass through.
+- `Hazards`: lingering area effects on the floor. `Hazards.register(kind, { radius, dur, height,
+  tick, dps, burst, falloff, push, slow: [k, seconds], grow: [start, seconds], look: { type: 'cloud' |
+  'puddle', color, color2, puffs, size, opacity, rise, spores } })`. The host calls
+  `Hazards.spawn(kind, pos, { radius, dur })` (snapped to the floor): an optional burst of damage
+  (less toward the edge) at once, then every `tick` seconds `dps * tick` damage and the slow to every
+  target inside. Event `z`; every client draws its own (a cloud of soft puffs as `Points`, or a
+  puddle disc and rim). One material per effect, disposed when it ends. Cleared with the room.
+- Traps: a hazard kind with `trigger: true` and look type `'mesh'` (`look.mesh()` builds it from shared
+  materials, `look.draw(obj, z, dt)` animates it). It arms after `arm` s, springs on the first player
+  inside (`Hazards.spring`: `snapDmg` through `Players.hurt`, `snapSlow` through `Players.slow`), emits
+  `q` so every copy springs, and is gone `linger` s later. `z.sprung` is the time it went off.
+- `Players.slow` (see "Players, targeting and damage").
+- `Enemy` `carry` action: `{ name: 'held', carry: true, by: holderId, dy, ox, oz, turn, air: true, lock: true }`
+  pins an enemy to its holder's `holdPoint(out)` (`ox` / `oz`: offset in the holder's frame, so several can hang from one hand) in `Enemy.update` and `puppetUpdate` (`carried`).
+  Minds leave it alone (`air` + `lock`); the holder ends it, normally with `launch`. If the holder is
+  gone the host drops it.
+- `Enemies.spawnLive(type, x, y, z)` (host): an enemy that joins mid-fight. It picks its looks from
+  `Rng.ai` (it swaps `Rng.w` for the call), so the world stream is untouched, and emits `n`.
+- `Enemies.populate`: `spec.max` caps the count after co-op scaling; a def's
+  `spawnFits(nav, cell, room)` adds its own spawn test (and keeps other enemies `radius` further off).
+- `def.cull`: frustum sphere radius for `onScreen` (default 1.6).
+
+## Hoardmane (rare brute)
+
+`js/enemies/hoardmane.js`, a rare mini-boss: a hulking, hunched fungal brute (about 4.1 m, 2.3x the
+player) in a chunky low-poly style. A boxy body of pale faceted fungal flesh, a huge shoulder hump
+where a head would be, massive forearms, big jointed hands, short thick legs on big feet, a
+lion's-mane growth over the hump, back and forearms, rust-orange shelf fungi, and no face: four large
+round beady eyes under the hump (one fixed colour, no mood colours). On its back, a towering pile of
+trash strung together with rope. Combat numbers are in `HOARDMANE_DEF` (`brain`, `items`, `hazards`);
+spawning, hide, pile, rage, heal and swipe range in `CONFIG.hoardmane`.
+
+- Spawning: `RoomKit.rare(CONFIG.hoardmane.combat | elite, node)` in combat.js and elite.js, rolled on
+  the room stream after everything else (chance by stage, a second one deeper in), appended last to
+  `b.enemies` with `max: maxCount` (2). `spawnFits` wants open floor 1.5 m round and at least
+  `spawnBack` m from the entrance.
+- Damage: 900 HP (`healthScale` in co-op, the pile pool too). Hits are judged by where the shooter
+  stands (`fromFront`: within `frontArc` of its facing = `frontArmor`, 50%, hit kind `shell`). Arms
+  and legs x0.75. Pile parts (zone `pack`: `heap`, `junkA/B/C`, `dangle0-3`) take `packMult` (x1.5,
+  kind `crit`), never the front reduction, and drain `packPool` (500). Only the pile flashes. It
+  never flinches (`kick` ripples the body and jolts the pile, `launch` is a no-op).
+- Pile ripped (`rip`): `heapTorn` replaces the heap, the junk chunks and dangles spill as debris with
+  loose bits, then `HoardmaneMind.onRip`: berserk, a roar, melee only, gallops after the nearest player at
+  `enrageSpeed` (7 m/s, as fast as it runs away; `fleeAccel`, `rageTurn`). Guests get it from the `h` event (kind index 3) or, joining late, from
+  `packState` ([pile % or -1, rage]). Snapshot flags: 64 berserk, 128 fleeing.
+- Brain (`HoardmaneMind`): its own, not part of any pack or colony (nothing wakes or directs it; it
+  only reads the battlefield).
+  - `track`: per player a smoothed velocity, acceleration, average speed and time standing still.
+    `predict(T, t)` = position + velocity and early acceleration, stopped at walls. `closing` = how
+    fast a player is coming at it.
+  - Calm it sits and breathes; sight or noise wakes it (`rise`, half as long with a player close).
+  - Engaged it holds at `keepMin`..`keepMax` (ideally `keep`, `behind` m behind the nearest other
+    fighting enemy). `pickSpot` (on its own wide `NavGrid`, `grid()`: radius `navRadius`, floor
+    only) scores range, sight of the target and of other players, a wall behind it (`backCovered`,
+    covers the pile), all players in its front arc (`spread`), the front line, and walking distance.
+    It approaches at `approach` (1.15 m/s), repositions at `walk` (1.6), turns at `move.turn` (0.9
+    rad/s), and turns fast (`panicTurn`) toward a player who just shot the pile.
+  - Fleeing: a player inside `fleeDist` (11 m) closing faster than `fleeClosing`, or inside
+    `fleePanic` (7 m), makes it spin round (`fleeTurn`) and run at `flee` (7 m/s, `fleeAccel`) to the
+    spot `pickFlee` finds (more distance from every player, away from them, open floor, ideally still
+    in sight), knuckle-galloping, pile showing. It stops past `fleeStop`; cornered it stands. Not
+    during locked actions (dig, pull, throw, eat), and never with Caplings in its fist (it plants its
+    feet and throws them). It stops hard (`move.decel` 8), so it never slides into a dig or a throw.
+  - Backhand: any player within `CONFIG.hoardmane.swipeRange` (4 m) now, or by the end of the
+    wind-up (predicted), triggers it, whatever it is doing.
+  - Items: every `digEvery` (3-4.5) s, only with nobody within `digSafe` (10 m) (for Caplings, `nextAttack`,
+    only nobody in backhand reach), it digs for `digTime`
+    (2-2.8) s, then `pull`s, then `throw`s or `eat`s. `pickItem`: the attacks (`HM_ATTACKS`: spore,
+    slime, capling, gas, rock/log, trap) come from a shuffled deck (`e.bag`, `Rng.ai`), each once per
+    round in a random order. Caplings also have a cooldown (`items.capling.cooldown`, 22 s) and need
+    room under `caplingCap` (10 live); while not ready they are skipped, and if they are all that is
+    left the next round starts with them saved for its end. The healing mushroom is outside the
+    deck: below `healBelow` (85%) HP, chance `healChance` per dig, at most every `healCooldown` s.
+    `pickTarget` chooses who gets it (spore: bunched or still players; gas: campers and players behind
+    cover; slime: whoever closes in fastest; rock/log: someone in sight and predictable, finishing
+    the wounded; Caplings: the nearest; traps: whoever is moving or closing in; +5 for whoever shot
+    the pile) and `aimNote` says why. `aimPoint` iterates the flight time against `predict` (`lead`),
+    with `spread` m of error; `ballistic` flattens arcs under the ceiling. Lobs (spore, gas, traps)
+    go over cover; direct throws `hold` (it may move or run) up to `holdMax` s for sight. Caplings are thrown at a
+    player seen in the last 4 s, close range included.
+  - Spore bomb (`hm-spore` -> `hm-spores`): burst 16 (half at the edge), radius 5.5, then 3 dps for 4 s.
+    Slime (`hm-slime`): 6 damage and a 45% slow for 3.5 s on a direct hit, a 60% slow for 2.5 s within
+    3.2 m, and a `hm-puddle` (radius 3.4, 6 s, 55% slow inside). Gas (`hm-gas` -> `hm-gas`): a cloud
+    growing to 6.5 m, 7 dps for 9 s. Rock / log: 32 / 30 damage and knockback on a direct hit, 12
+    splash damage within 2.5 / 2.8 m. Healing mushroom: crushed into its chest, +15% max HP.
+    Caplings: `pullCaplings` spawns 2-4 real Caplings (`Enemies.spawnLive`) clutched by the scruff
+    (`carry` with offsets), engages the colony, and the throw `launch`es each on its own visible lob
+    to a ring (`ring`, 2.5-4 m) round the player's predicted position; they land (stagger) and fight.
+    Bear traps (`hm-trap` -> hazard `hm-trap`, `items.trap`, `hazards.trap`): 3 lobbed, one where the
+    player is heading and two `across` their path; a trap arms after 0.6 s (the pad glows), snaps on
+    the first player inside 0.95 m (14 damage, 12% speed for 1.3 s) and rusts away after 25 s. A trap
+    that hits a player in the air snaps on them at once. `HoardmaneKit.trapMesh` / `closeTrap`.
+- Model: `hmTorso` sculpts the torso (superellipse cross-sections for a boxy body, traps, chest,
+  waist, belly, hump over the eyes); body, mane (`HoardmaneKit.tufts`), shelf fungi, eye sockets and
+  the ropes strapping the pile on (`bodyRope`, following the surface) are one `torso` mesh. Faces are
+  coloured one by one (`HoardmaneKit.shade`) for the crisp low-poly look. Limbs are stacked prisms.
+  Each hand is a palm, 4 fingers and a thumb (two segments each, on joints, `curl(arm, grip)`) on a
+  hand joint turned so the palm faces the body, the thumb points forward and the fingers curl in
+  toward the palm. The pile (`J.pack`, scaled `packScale`, on a sway joint `J.packSway`): `heap`
+  (faceted sacks: hazmat, tarp, bin bags, duffel, cardboard, netted with rope), `junkA` (oil drum,
+  canisters, pipes, street sign), `junkB` (gas masks, hard hat), `junkC` (crate, planks, tyre,
+  traffic cone), `dangle0-3` (gas mask, lantern, pot, canister) on pivots. Materials `matte`,
+  `shell`, `eye`, plus one glow per item, batched with `colors: true`. About 9.6k / 3.4k / 2.8k
+  triangles (high / medium / low; fur density `fd` and segments drop with detail), plus the held item.
+- Animation: hips ride on the legs; a heavy waddle walking, a knuckle-gallop above about 2.2 m/s
+  (`run`); heavy breathing; sitting blended by `crouch`. Shoulder angles blend the short way round
+  (`hmLerpA` and the wrapped `sh` blend), so an arm coming out of the pile goes up over the shoulder
+  (it used to sweep a held Capling through the floor, which looked like a teleport). Per action:
+  `dig` (arm buried in the pile, fingers grabbing, the pile heaving and shuddering, bits falling out,
+  rejected finds tossed over its shoulder: `beats`), `pull`/`hold`, `throw`, `eat`, `swipe`, `roar`,
+  `rise`. `swayPile` (kept gentle): the pile on a spring (waddle, footfalls, hits, rummaging) and the
+  dangles as damped pendulums driven by the pile and the body's acceleration. All cosmetic, on every
+  client. It animates every frame within 22 m, 30 Hz to 40 m, 15 Hz beyond, and always with something
+  in hand. Death: it topples backward onto the pile, which crunches, then sinks. It drops nothing.
+- Co-op: the host runs the brain, projectiles, hazards and thrown Caplings. Digging, the item and
+  count (`n`), each throw and the eat are `a` action events; projectiles `f`/`x`; clouds, puddles and
+  traps `z`; a trap snapping `q`; each Capling `n`; the rip `h` kind 3; berserk and fleeing in
+  `packState` / flags; death `d`.
+- Dev mode label: intent, berserk, fleeing, target and distance, thought, HP, pile pool, aim note
+  (who and why), the attacks left in this round's deck and the Capling cooldown, current action with
+  item, count and time, next dig, sight, swipe cooldown.
+
 ## Carapace Maul (hammer)
 
 `js/weapons/hammer.js`, a living beetle-shell hammer. Tunables are in the def: `guard`, `swipe`,
@@ -436,8 +583,9 @@ in `CONFIG.caplings`. Loads after shellcap.js and reuses its `SHELL_VS`, `HEAD_M
       sight from the impact on the host.
     - Air slam: `power` capped from `by.peakY` (highest position the host saw in the last 2.5 s,
       kept in `Coop.apply`).
-  - `CONFIG.netVersion` was 11 for the hammer, 12 for the Capling, 13 for the spear's grapnel throw;
-    it is 14 since the Chanterelle revolvers' throw check (`def.validate`, so their `sh` carries `a` / `k`).
+  - `CONFIG.netVersion` was 11 for the hammer, 12 for the Capling, 13 for the spear's grapnel throw,
+    14 for the Chanterelle revolvers' throw check (`def.validate`, so their `sh` carries `a` / `k`);
+    it is 15 since the Hoardmane (events `n`, `f`, `x`, `z`, the `slow` message, new intents).
 - Model: the head is a `head` group (squash) holding `fleshG` (core and veins, bulges), five
   pairs of shell plates hinged on the dorsal ridge (`rotation.z` opens them like wing cases,
   `rotation.x` lifts them), belly scutes, the striking face (-z), crown, mandibles, antennae and

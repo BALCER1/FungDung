@@ -96,6 +96,17 @@ const RoomKit = {
     pick(list) {
         return list[Math.floor(Rng.w() * list.length)];
     },
+    // How many of a rare enemy a room gets, from a CONFIG block { base, perStage, max, second,
+    // secondFrom }: a chance by depth (stage 2 = `base`), then maybe a second one deeper in. Rolled
+    // on the room's world stream after the layout, so the room is the same every time.
+    rare(c, node) {
+        const stage = (node ? node.layer : 0) + 1;
+        const chance = Math.min(c.max, c.base + c.perStage * Math.max(0, stage - 2));
+        if (Rng.w() >= chance) {
+            return 0;
+        }
+        return stage >= c.secondFrom && Rng.w() < c.second ? 2 : 1;
+    },
     weighted(table) {
         let r = Rng.w() * Object.values(table).reduce((a, b) => a + b, 0);
         for (const [k, w] of Object.entries(table)) {

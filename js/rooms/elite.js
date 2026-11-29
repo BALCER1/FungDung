@@ -15,5 +15,11 @@ Rooms.register('elite', {
             { type: 'shellcap', count: C.eliteShellcaps, clusters: [2, 3] },
             { type: 'capling', count: C.elite, clusters: C.clusters }
         ];
+        // Rare Hoardmane, more likely deeper in. Last, so the other spawns are where they always were.
+        const H = CONFIG.hoardmane;
+        const n = RoomKit.rare(H.elite, node);
+        if (n) {
+            b.enemies.push({ type: 'hoardmane', count: n, max: H.maxCount, clusters: [1] });
+        }
     }
 });

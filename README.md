@@ -26,6 +26,14 @@ Built with plain JavaScript and three.js, no frameworks or build step.
 
 Each gun is modelled and animated fully in code and shows its ammo on the gun itself, like the spore vial on the carbine draining as you shoot.
 
+## Enemies
+
+| Enemy | What it does |
+|---|---|
+| Shellcap | armoured hunter that calls its pack, shield bashes and regrows its shell |
+| Capling | small armoured colony worker, swarms you with its colony and gets bloodthirsty |
+| Hoardmane | rare hulking mini-boss with a towering pile of scavenged trash on its back. Hangs back, rummages through the pile and throws spore bombs, slime that slows you, poison gas, rocks and logs, bear traps across your path, or a handful of live Caplings, and eats mushrooms to heal. It predicts where you're going, keeps its back to walls and runs away fast if you rush it. Its front is armoured, so get round and shoot the pile. Rip the pile open and it goes berserk |
+
 ## Controls
 
 | Key | Action |
@@ -51,9 +59,9 @@ Open `index.html` in a browser and hit Singleplayer. You need internet the first
 
 ## Current state
 
-**Working:** movement, full run loop from menu to boss, random map, all 4 weapons, settings (render scale, FOV, dark mode, fullscreen), player health and death, Shellcap enemies in combat and elite rooms
+**Working:** movement, full run loop from menu to boss, random map, all 4 weapons, settings (render scale, FOV, dark mode, fullscreen), player health and death, Shellcap and Capling enemies in combat and elite rooms, the rare Hoardmane (more common deeper in the run)
 
-**Still to do:** more enemy types (swarmers, bloaters, throwers), real rooms, items, healing, shop/events, sound, the boss
+**Still to do:** more enemy types (swarmers, bloaters), real rooms, items, healing, shop/events, sound, the boss
 
 ## Author
 

@@ -33,6 +33,18 @@ const Vitals = {
         hud.appendChild(glow);
         this.el.glow = glow;
 
+        // Slowed (`Player.slowT`, an enemy's slime): green drips at the screen edge and a tag by the HP bar.
+        const slime = document.createElement('div');
+        slime.style.cssText = 'position:fixed;inset:0;pointer-events:none;opacity:0;' +
+            'background:radial-gradient(ellipse 120% 70% at 50% 0%,transparent 58%,rgba(70,230,90,.55) 100%),radial-gradient(ellipse at center,transparent 60%,rgba(40,170,60,.45) 100%)';
+        hud.appendChild(slime);
+        this.el.slime = slime;
+        const tag = document.createElement('span');
+        tag.textContent = 'SLOWED';
+        tag.style.cssText = 'display:none;margin-left:8px;color:#7dff8e;letter-spacing:.06em';
+        bar.firstChild.firstChild.appendChild(tag);
+        this.el.slowTag = tag;
+
         const ring = document.createElement('div');
         ring.style.cssText = 'position:fixed;left:50%;top:50%;width:0;height:0;pointer-events:none';
         hud.appendChild(ring);
@@ -114,6 +126,16 @@ const Vitals = {
         this.el.glow.style.opacity = this.healGlow.toFixed(3);
         this.guardFlash = Math.max(0, (this.guardFlash || 0) - dt * 2.6);
         this.el.guard.style.opacity = this.guardFlash.toFixed(3);
+        const slowed = Player.slowT > 0;
+        const slime = slowed ? Math.min(1, Player.slowT / 0.6) * (0.75 + 0.15 * Math.sin(performance.now() / 260)) : 0;
+        if (slime !== this.slimeShown) {
+            this.slimeShown = slime;
+            this.el.slime.style.opacity = slime.toFixed(3);
+        }
+        if (slowed !== this.slowShown) {
+            this.slowShown = slowed;
+            this.el.slowTag.style.display = slowed ? 'inline' : 'none';
+        }
         for (let i = this.marks.length - 1; i >= 0; i--) {
             const m = this.marks[i];
             m.t -= dt;

@@ -12,7 +12,7 @@ const CONFIG = {
     sensitivity: 0.002,
     stages: 12,
     version: '1.0',
-    netVersion: 14,
+    netVersion: 15,
     coopEnemyCount: 0.3,
     coopEnemyDamage: 0.3,
     coopEnemyHealth: 0,
@@ -80,6 +80,25 @@ const CONFIG = {
         colonyChance: 0.25,         // chance a combat room is workers only
         colony: [8, 10],            // workers in a workers-only combat room
         clusters: [3, 4, 5]         // workers spawn in groups of this size
+    },
+    // Hoardmane, the rare hoarding brute (js/enemies/hoardmane.js). Spawning, its hide, its backpack
+    // and its rage are here; its attacks, items and brain are in the enemy def.
+    hoardmane: {
+        // Chance a room has one: `base` on stage 2, plus `perStage` for every stage deeper, at most
+        // `max`. A room that has one gets a second with chance `second`, from stage `secondFrom` on.
+        combat: { base: 0.06, perStage: 0.03, max: 0.35, second: 0.15, secondFrom: 7 },
+        elite: { base: 0.12, perStage: 0.04, max: 0.5, second: 0.3, secondFrom: 5 },
+        maxCount: 2,            // never more than this in one room, co-op included
+        spawnBack: 24,          // spawns at least this far from the room's entrance (metres)
+        frontArmor: 0.5,        // damage taken from in front (thick hide)
+        frontArc: 70,           // "in front" = shooter within this many degrees of where it faces
+        packPool: 500,          // backpack damage pool; empty = the pack rips open and it enrages
+        packMult: 1.5,          // damage multiplier on the backpack (its weak point)
+        enrageSpeed: 7,         // m/s once the pack is gone: as fast as it runs away
+        heal: 0.15,             // healing mushroom: share of max HP
+        healBelow: 0.85,        // it only keeps a healing mushroom below this share of HP (else digs on)
+        swipeRange: 4,          // a player this close gets backhanded
+        caplingCap: 10          // live thrown Caplings per Hoardmane; it never throws past this
     },
     targeting: {
         hold: 3,

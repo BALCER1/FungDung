@@ -608,6 +608,10 @@ class Enemy {
     }
 
     update(dt, now) {
+        if (this.action && this.action.carry) {
+            this.carried(dt, now);
+            return;
+        }
         for (const k in this.cd) {
             this.cd[k] -= dt;
         }
@@ -668,13 +672,46 @@ class Enemy {
         }
 
         _sphere.center.set(this.pos.x, this.pos.y + this.height * 0.5, this.pos.z);
-        _sphere.radius = 1.6;
+        _sphere.radius = this.def.cull || 1.6;
         this.onScreen = Enemies.frustum.intersectsSphere(_sphere);
         this.root.position.set(this.pos.x, this.visY, this.pos.z);
         this.root.rotation.y = this.yaw;
         if (this.onScreen || Players.local.pos.distanceTo(this.pos) < 8) {
             this.animate(dt, now);
         }
+    }
+
+    // Held by another enemy (a Hoardmane holding up live Caplings it pulled out of its pack): an
+    // action with `carry`, `by` (the holder's id), `dy` (how far below the holder's hand), `ox` /
+    // `oz` (sideways / forward offset in the holder's frame, so several can hang from one hand) and
+    // `turn` (yaw relative to the holder). The holder's `holdPoint(out)` gives the hand position.
+    // Minds leave it alone (`lock`, `air`), and the holder ends it, usually with a `launch`. If the
+    // holder is gone the host drops it; a puppet waits for the host's next action.
+    carried(dt, now) {
+        const a = this.action;
+        a.t += dt;
+        const h = Enemies.get(a.by);
+        if (!h || h.dead || !h.holdPoint) {
+            if (!this.puppet) {
+                this.launch(_ev2.set(0, 0, 0), 0.3);
+            }
+            return;
+        }
+        h.holdPoint(_ev);
+        const ox = a.ox || 0;
+        const oz = a.oz || 0;
+        const s = Math.sin(h.yaw);
+        const c = Math.cos(h.yaw);
+        this.pos.set(_ev.x + ox * c + oz * s, _ev.y + (a.dy || 0), _ev.z - ox * s + oz * c);
+        this.vel.set(0, 0, 0);
+        this.onGround = false;
+        this.visY = this.pos.y;
+        this.yaw = this.faceYaw = wrapAngle(h.yaw + (a.turn || 0));
+        this.yawVel = 0;
+        this.root.position.set(this.pos.x, this.visY, this.pos.z);
+        this.root.rotation.y = this.yaw;
+        this.onScreen = true;
+        this.animate(dt, now);
     }
 
     dropOff() {
@@ -877,6 +914,10 @@ class Enemy {
     }
 
     puppetUpdate(dt, now) {
+        if (this.action && this.action.carry) {
+            this.carried(dt, now);
+            return;
+        }
         const n = this.net;
         const a = this.action;
         if (a) {
@@ -902,7 +943,7 @@ class Enemy {
         }
         this.visY = this.onGround ? this.visY + (this.pos.y - this.visY) * (1 - Math.exp(-16 * dt)) : this.pos.y;
         _sphere.center.set(this.pos.x, this.pos.y + this.height * 0.5, this.pos.z);
-        _sphere.radius = 1.6;
+        _sphere.radius = this.def.cull || 1.6;
         this.onScreen = Enemies.frustum.intersectsSphere(_sphere);
         this.root.position.set(this.pos.x, this.visY, this.pos.z);
         this.root.rotation.y = this.yaw;
@@ -1160,7 +1201,9 @@ const Enemies = {
     countScale: 1,
     healthScale: 1,
     netTick: 0,
-    INTENTS: ['idle', 'roam', 'investigate', 'search', 'chase', 'rush', 'flank', 'lurk', 'retreat', 'regen'],
+    // Sent by index in snapshots: only ever add to the end.
+    INTENTS: ['idle', 'roam', 'investigate', 'search', 'chase', 'rush', 'flank', 'lurk', 'retreat', 'regen',
+        'sit', 'hold', 'dig', 'throw', 'rage'],
     VOLATILE: {
         t: true, phase: true, u: true, armW: true, scrab: true, stepW: true, gripped: true, stepped: true,
         done: true, pulse: true, sent: true, hit: true
@@ -1179,6 +1222,8 @@ const Enemies = {
         Arsenal.onFire = shot => this.onFire(shot);
         Arsenal.onShotEnd = shot => this.onShotEnd(shot);
         CommFX.init();
+        EnemyShots.init();
+        Hazards.init();
         this.fx = new SporeCloud(1400);
         this.fx.setAmount(DETAIL.particles);
         this.junk = new THREE.Group();
@@ -1264,6 +1309,8 @@ const Enemies = {
         this.blast = null;
         this.fx.reset();
         CommFX.clear();
+        EnemyShots.clear();
+        Hazards.clear();
         DamageNumbers.clear();
         DevView.reset();
     },
@@ -1272,12 +1319,20 @@ const Enemies = {
         const nav = this.nav;
         const k = this.countScale;
         const grow = n => Math.max(n + (k > 1 ? 1 : 0), Math.round(n * k));
-        const count = Array.isArray(spec.count)
+        let count = Array.isArray(spec.count)
             ? grow(spec.count[0]) + Math.floor(Rng.w() * (grow(spec.count[1]) - grow(spec.count[0]) + 1))
             : grow(spec.count || 1);
+        // `spec.max` caps the count after co-op scaling (the Hoardmane: at most 2 in a room).
+        if (spec.max) {
+            count = Math.min(count, spec.max);
+        }
         const spawnZ = this.room.spawn.z;
+        // A def may add its own test for where it can stand (`spawnFits`: room for a big body).
+        const def = this.defs[spec.type];
+        const fits = def && def.spawnFits;
         const ok = i => !nav.blocked[i] && !nav.over[i] && nav.cz(i) < spawnZ - 18 &&
-            this.list.every(e => Math.hypot(e.pos.x - nav.cx(i), e.pos.z - nav.cz(i)) > 2);
+            this.list.every(e => Math.hypot(e.pos.x - nav.cx(i), e.pos.z - nav.cz(i)) > 2 + (fits ? e.radius : 0)) &&
+            (!fits || fits(nav, i, this.room));
         const anchors = [];
         let left = count;
         while (left > 0) {
@@ -1316,6 +1371,27 @@ const Enemies = {
         if (this.healthScale !== 1) {
             e.scaleHealth(this.healthScale);
         }
+        return e;
+    },
+
+    // An enemy that joins mid-fight (a Capling pulled out of a Hoardmane's pack). Host only. Its
+    // looks are picked from the AI stream, so the seeded world stream (layout, spawns, loot) is
+    // untouched by when or how often this happens. Guests get it through an `n` event, which holds
+    // the same row as `fullState`.
+    spawnLive(type, x, y, z) {
+        if (this.puppets || !this.group || !this.defs[type]) {
+            return null;
+        }
+        const w = Rng.w;
+        Rng.w = Rng.ai;
+        let e;
+        try {
+            e = this.spawn(type, x, y, z);
+        } finally {
+            Rng.w = w;
+        }
+        const r = v => Math.round(v * 100) / 100;
+        this.emit(['n', e.id, e.type, r(e.pos.x), r(e.pos.y), r(e.pos.z), r(e.yaw), e.packState(), 0, null]);
         return e;
     },
 
@@ -1368,6 +1444,18 @@ const Enemies = {
     applyEvents(list) {
         for (const ev of list) {
             const kind = ev[0];
+            if (kind === 'n') {
+                this.spawnPuppets([ev.slice(1)]);
+                continue;
+            }
+            if (kind === 'f' || kind === 'x') {
+                EnemyShots.fromNet(ev);
+                continue;
+            }
+            if (kind === 'z' || kind === 'q') {
+                Hazards.fromNet(ev);
+                continue;
+            }
             if (kind === 'v') {
                 const from = new THREE.Vector3(ev[1], ev[2], ev[3]);
                 for (const id of ev[5]) {
@@ -1589,7 +1677,7 @@ const Enemies = {
             const e = this.byId.get(h[0]);
             const found = e && !e.dead && e.partById ? e.partById(h[1]) : null;
             const point = new THREE.Vector3(+h[2] || 0, +h[3] || 0, +h[4] || 0);
-            if (!found || point.distanceTo(e.pos) > 5) {
+            if (!found || point.distanceTo(e.pos) > Math.max(5, e.height + 1.5)) {
                 continue;
             }
             better(this.applyHit(e, found.part, { point, object: found.mesh }, shot));
@@ -1712,6 +1800,8 @@ const Enemies = {
             }
         }
         this.updateDebris(dt);
+        EnemyShots.update(dt);
+        Hazards.update(dt);
         this.fx.update(dt);
         CommFX.update(dt);
         this.applyShake(dt);
@@ -2257,6 +2347,497 @@ const CommFX = {
             }
         }
         this.list.length = 0;
+    }
+};
+
+// ---- enemy projectiles and area effects, shared by every enemy type
+
+// Thrown and lobbed things with gravity (a Hoardmane's rocks, slime globs and bombs). The host flies
+// them, checks them against the room and the players in `Enemies.targets`, and sends `f` (fired:
+// id, kind, start, velocity, thrower id) and `x` (hit: id, kind, point). Gameplay happens only in the
+// kind's `hit`, on the host, so every bit of damage still goes through `Players.hurt`. Guests fly a
+// copy from the same start and velocity, for the looks only, and burst it when the `x` arrives.
+// A kind is registered once:
+//   EnemyShots.register(kind, {
+//       radius, gravity (times GRAV), life (seconds before it bursts by itself), spin,
+//       mesh(),               what is drawn (a new Object3D; shared geometry and materials)
+//       trail(p, dt),         looks while flying, every client
+//       burst(p, point),      looks when it hits, every client
+//       hit(p, point, player) host only: what it does; `player` is the one it hit directly, or null
+//   })
+// `p.data` holds the thrower's numbers for that one shot (host only). Shots have stable ids.
+const EnemyShots = {
+    kinds: {},
+    list: [],
+    next: 1,
+    group: null,
+
+    register(kind, def) {
+        def.kind = kind;
+        this.kinds[kind] = def;
+    },
+
+    init() {
+        // Not under `Game.room.group`, so player shots pass through projectiles.
+        this.group = new THREE.Group();
+        this.group.name = 'enemy-shots';
+        scene.add(this.group);
+    },
+
+    // Host: throw one. `by` is the enemy that threw it.
+    fire(kind, from, vel, by, data) {
+        const def = this.kinds[kind];
+        if (!def || Enemies.puppets) {
+            return null;
+        }
+        const p = this.make(def, this.next++, from, vel, by ? by.id : 0);
+        p.data = data || {};
+        const r = v => Math.round(v * 100) / 100;
+        Enemies.emit(['f', p.id, kind, r(from.x), r(from.y), r(from.z), r(vel.x), r(vel.y), r(vel.z), p.by]);
+        return p;
+    },
+
+    make(def, id, from, vel, by) {
+        const p = {
+            id, def, kind: def.kind, by, t: 0, done: false, wait: 0, data: {},
+            pos: from.clone(), prev: from.clone(), vel: vel.clone(),
+            mesh: def.mesh ? def.mesh() : null,
+            // Cosmetic tumble.
+            spin: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(def.spin || 0)
+        };
+        if (p.mesh) {
+            p.mesh.position.copy(from);
+            this.group.add(p.mesh);
+        }
+        this.list.push(p);
+        return p;
+    },
+
+    update(dt) {
+        for (let i = this.list.length - 1; i >= 0; i--) {
+            const p = this.list[i];
+            if (this.step(p, dt)) {
+                this.drop(p);
+                this.list.splice(i, 1);
+            }
+        }
+    },
+
+    // One frame of flight, in short sub-steps so fast throws cannot pass through a player or a
+    // thin wall. Returns true when the shot is finished.
+    step(p, dt) {
+        const def = p.def;
+        p.t += dt;
+        if (p.done) {
+            // A guest's copy that landed first waits (still drawn) for the host's `x`.
+            p.wait += dt;
+            if (p.wait > 1.2) {
+                this.burstAt(p, p.pos);
+                return true;
+            }
+            return false;
+        }
+        const host = !Enemies.puppets;
+        const g = GRAV * (def.gravity === undefined ? 1 : def.gravity);
+        const n = Math.max(1, Math.ceil(p.vel.length() * dt / 0.2));
+        const h = dt / n;
+        for (let s = 0; s < n; s++) {
+            p.prev.copy(p.pos);
+            p.vel.y -= g * h;
+            p.pos.addScaledVector(p.vel, h);
+            const who = host ? this.hitPlayer(p) : null;
+            const wall = !who && this.hitRoom(p);
+            if (who || wall || p.t > (def.life || 6)) {
+                if (wall) {
+                    p.pos.copy(p.prev);
+                }
+                if (!host) {
+                    p.done = true;
+                    break;
+                }
+                this.impact(p, who);
+                return true;
+            }
+        }
+        const m = p.mesh;
+        if (m) {
+            m.position.copy(p.pos);
+            m.rotation.x += p.spin.x * dt;
+            m.rotation.y += p.spin.y * dt;
+            m.rotation.z += p.spin.z * dt;
+        }
+        if (def.trail && !p.done) {
+            def.trail(p, dt);
+        }
+        return false;
+    },
+
+    // A player's body is a vertical capsule from the feet to the eyes.
+    hitPlayer(p) {
+        const r = (p.def.radius || 0.3) + CONFIG.radius;
+        for (const T of Enemies.targets) {
+            const top = T.pos.y + (T.crouching ? CONFIG.crouch.eye : CONFIG.eye);
+            const y = clampN(p.pos.y, T.pos.y + 0.25, top);
+            const dx = p.pos.x - T.pos.x;
+            const dy = p.pos.y - y;
+            const dz = p.pos.z - T.pos.z;
+            if (dx * dx + dy * dy + dz * dz < r * r) {
+                return T;
+            }
+        }
+        return null;
+    },
+
+    hitRoom(p) {
+        const room = Enemies.room;
+        if (!room) {
+            return true;
+        }
+        const r = (p.def.radius || 0.3) * 0.8;
+        const q = p.pos;
+        if (q.y - r <= 0) {
+            return true;
+        }
+        const B = room.bounds;
+        if (B && (q.y > B.H + 1 || Math.abs(q.x) > B.W + 1 || Math.abs(q.z) > B.L + 8)) {
+            return true;
+        }
+        for (const b of room.colliders) {
+            if (!b.off && q.x + r > b.min.x && q.x - r < b.max.x && q.z + r > b.min.z && q.z - r < b.max.z &&
+                q.y + r > b.min.y && q.y - r < colTop(b, q.x, q.z)) {
+                return true;
+            }
+        }
+        return false;
+    },
+
+    impact(p, who) {
+        const r = v => Math.round(v * 100) / 100;
+        Enemies.emit(['x', p.id, p.kind, r(p.pos.x), r(p.pos.y), r(p.pos.z)]);
+        this.burstAt(p, p.pos);
+        if (p.def.hit) {
+            p.def.hit(p, p.pos, who);
+        }
+    },
+
+    burstAt(p, point) {
+        if (p.def.burst) {
+            p.def.burst(p, point);
+        }
+    },
+
+    // Guests: `f` starts a copy, `x` bursts it where the host says it hit.
+    fromNet(ev) {
+        const def = this.kinds[ev[2]];
+        if (!def) {
+            return;
+        }
+        const v = (a, b, c) => new THREE.Vector3(+a || 0, +b || 0, +c || 0);
+        const id = ev[1];
+        const i = this.list.findIndex(p => p.id === id);
+        if (ev[0] === 'f') {
+            if (i < 0) {
+                this.make(def, id, v(ev[3], ev[4], ev[5]), v(ev[6], ev[7], ev[8]), ev[9] | 0);
+            }
+            return;
+        }
+        const point = v(ev[3], ev[4], ev[5]);
+        if (i < 0) {
+            this.burstAt({ id, def, kind: def.kind, pos: point, vel: new THREE.Vector3(), data: {} }, point);
+            return;
+        }
+        const p = this.list[i];
+        p.pos.copy(point);
+        this.burstAt(p, point);
+        this.drop(p);
+        this.list.splice(i, 1);
+    },
+
+    drop(p) {
+        if (p.mesh && p.mesh.parent) {
+            p.mesh.parent.remove(p.mesh);
+        }
+    },
+
+    clear() {
+        for (const p of this.list) {
+            this.drop(p);
+        }
+        this.list.length = 0;
+        this.next = 1;
+    }
+};
+
+// Lingering area effects on the floor (a gas cloud, a spore burst's haze, a slime puddle). The host
+// spawns them, sends `z` (id, kind, position, radius, duration) and works out what they do to the
+// players in `Enemies.targets`: an optional `burst` of damage when it appears (less toward the edge:
+// `falloff` 0.5 = half at the edge), damage over time (`dps`, dealt every `tick` seconds) and a slow
+// (`slow`: [speed multiplier, seconds], refreshed every tick while inside). All of it goes through
+// `Players.hurt` and `Players.slow`. Every client draws its own copy. A kind is registered once:
+//   Hazards.register(kind, { radius, dur, height, tick, dps, burst, falloff, push, slow,
+//       grow: [start size 0..1, seconds to full size],
+//       look: { type: 'cloud' | 'puddle' | 'mesh', color, color2, puffs, size, opacity, rise, spores,
+//               mesh() (type 'mesh': a new Object3D, shared materials), draw(obj, z, dt) } })
+// A trap (`trigger: true`): armed after `arm` seconds, it springs on the first player to step inside
+// (`Hazards.spring`: `snapDmg` through `Players.hurt`, `snapSlow` [k, seconds] through `Players.slow`),
+// sends `q` (id) so every copy springs, and is gone `linger` seconds later. `z.sprung` is when.
+const Hazards = {
+    kinds: {},
+    list: [],
+    next: 1,
+    group: null,
+
+    register(kind, def) {
+        def.kind = kind;
+        this.kinds[kind] = def;
+    },
+
+    init() {
+        this.group = new THREE.Group();
+        this.group.name = 'enemy-hazards';
+        scene.add(this.group);
+        // A soft, lumpy puff for cloud particles.
+        const c = document.createElement('canvas');
+        c.width = c.height = 64;
+        const ctx = c.getContext('2d');
+        for (const [x, y, r, a] of [[32, 32, 30, 0.55], [24, 27, 16, 0.35], [41, 36, 15, 0.3], [30, 42, 13, 0.25]]) {
+            const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+            g.addColorStop(0, `rgba(255,255,255,${a})`);
+            g.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, 64, 64);
+        }
+        this.tex = new THREE.CanvasTexture(c);
+        this.disc = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2);
+        this.rim = new THREE.RingGeometry(0.78, 1, 28).rotateX(-Math.PI / 2);
+    },
+
+    // Host: spawn one at `pos`, dropped onto the floor below it.
+    spawn(kind, pos, o = {}) {
+        const def = this.kinds[kind];
+        if (!def || Enemies.puppets) {
+            return null;
+        }
+        const radius = o.radius || def.radius;
+        const dur = o.dur || def.dur;
+        const y = Enemies.floorAt(pos.x, pos.y + 0.3, pos.z);
+        const z = this.make(def, this.next++, pos.x, y, pos.z, radius, dur);
+        const r = v => Math.round(v * 100) / 100;
+        Enemies.emit(['z', z.id, kind, r(z.pos.x), r(z.pos.y), r(z.pos.z), r(radius), r(dur)]);
+        if (def.burst) {
+            for (const T of Enemies.targets) {
+                const d = this.reach(z, T, 1);
+                if (d < 0) {
+                    continue;
+                }
+                const dir = new THREE.Vector3(T.pos.x - z.pos.x, 0, T.pos.z - z.pos.z);
+                if (dir.lengthSq() > 1e-6) {
+                    dir.normalize();
+                }
+                Players.hurt(T, def.burst * (1 - (def.falloff || 0) * d), {
+                    from: z.pos, dir, push: def.push || 0, shake: def.shake || 0.3
+                });
+            }
+        }
+        return z;
+    },
+
+    // How far into the effect a player stands: 0 at the centre, 1 at the edge, -1 outside.
+    reach(z, T, grow) {
+        const dy = T.pos.y - z.pos.y;
+        if (dy < -0.8 || dy > (z.def.height || 2.2)) {
+            return -1;
+        }
+        const d = Math.hypot(T.pos.x - z.pos.x, T.pos.z - z.pos.z) / (z.radius * (grow || z.grow));
+        return d <= 1 ? d : -1;
+    },
+
+    make(def, id, x, y, zz, radius, dur) {
+        const L = def.look || {};
+        const z = {
+            id, def, kind: def.kind, pos: new THREE.Vector3(x, y, zz), radius, dur, t: 0, tickT: 0,
+            grow: def.grow ? def.grow[0] : 1, obj: null, puffs: null, sc: new THREE.Color(L.color2 || L.color || 0xffffff)
+        };
+        if (L.type === 'mesh') {
+            const m = L.mesh();
+            m.position.set(x, y + 0.02, zz);
+            m.rotation.y = Math.random() * Math.PI * 2;
+            z.obj = m;
+            z.solid = true;
+        } else if (L.type === 'puddle') {
+            const mat = new THREE.MeshBasicMaterial({
+                color: L.color, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2
+            });
+            const m = new THREE.Mesh(this.disc, mat);
+            const rim = new THREE.Mesh(this.rim, new THREE.MeshBasicMaterial({
+                color: L.color2 || L.color, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3
+            }));
+            m.add(rim);
+            m.position.set(x, y + 0.03, zz);
+            m.rotation.y = Math.random() * Math.PI * 2;
+            m.renderOrder = 1;
+            z.obj = m;
+        } else {
+            // A cloud: a handful of big soft puffs drifting around the centre. Cosmetic, so
+            // Math.random.
+            const n = Math.max(6, Math.round((L.puffs || 24) * DETAIL.particles));
+            const col = new Float32Array(n * 3);
+            const c1 = new THREE.Color(L.color || 0xffffff);
+            const c2 = new THREE.Color(L.color2 || L.color || 0xffffff);
+            const c = new THREE.Color();
+            z.puffs = [];
+            for (let k = 0; k < n; k++) {
+                z.puffs.push({ a: Math.random() * Math.PI * 2, r: Math.sqrt(Math.random()), h: Math.random(), sp: (Math.random() - 0.5) * 0.7, ph: Math.random() * 6.3 });
+                c.copy(c1).lerp(c2, Math.random());
+                col[k * 3] = c.r;
+                col[k * 3 + 1] = c.g;
+                col[k * 3 + 2] = c.b;
+            }
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+            g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+            const pts = new THREE.Points(g, new THREE.PointsMaterial({
+                size: L.size || 1.6, map: this.tex, transparent: true, opacity: 0, depthWrite: false, vertexColors: true
+            }));
+            pts.position.set(x, y, zz);
+            pts.frustumCulled = false;
+            pts.renderOrder = 3;
+            z.obj = pts;
+        }
+        this.group.add(z.obj);
+        this.list.push(z);
+        this.draw(z, 0);
+        return z;
+    },
+
+    update(dt) {
+        const host = !Enemies.puppets;
+        for (let i = this.list.length - 1; i >= 0; i--) {
+            const z = this.list[i];
+            const def = z.def;
+            z.t += dt;
+            z.grow = def.grow ? Math.min(1, def.grow[0] + (1 - def.grow[0]) * z.t / def.grow[1]) : 1;
+            if (host && def.trigger && z.sprung === undefined && z.t >= (def.arm || 0)) {
+                for (const T of Enemies.targets) {
+                    if (this.reach(z, T) >= 0) {
+                        this.spring(z, T);
+                        break;
+                    }
+                }
+            }
+            if (host && (def.dps || def.slow)) {
+                z.tickT -= dt;
+                if (z.tickT <= 0) {
+                    const tick = def.tick || 0.5;
+                    z.tickT += tick;
+                    for (const T of Enemies.targets) {
+                        if (this.reach(z, T) < 0) {
+                            continue;
+                        }
+                        if (def.dps) {
+                            Players.hurt(T, def.dps * tick, { shake: 0.04 });
+                        }
+                        if (def.slow) {
+                            Players.slow(T, def.slow[0], def.slow[1]);
+                        }
+                    }
+                }
+            }
+            this.draw(z, dt);
+            if (z.t >= z.dur) {
+                this.drop(z);
+                this.list.splice(i, 1);
+            }
+        }
+    },
+
+    // A trap goes off on a player (host), or on a guest's copy when the `q` arrives (T null).
+    spring(z, T) {
+        const def = z.def;
+        z.sprung = z.t;
+        z.dur = Math.min(z.dur, z.t + (def.linger || 0.8));
+        if (!T) {
+            return;
+        }
+        Enemies.emit(['q', z.id]);
+        if (def.snapDmg) {
+            Players.hurt(T, def.snapDmg, { from: z.pos, shake: 0.6 });
+        }
+        if (def.snapSlow) {
+            Players.slow(T, def.snapSlow[0], def.snapSlow[1]);
+        }
+    },
+
+    draw(z, dt) {
+        const L = z.def.look || {};
+        if (z.solid) {
+            if (L.draw) {
+                L.draw(z.obj, z, dt);
+            }
+            return;
+        }
+        const fade = Math.max(0, Math.min(1, z.t / 0.35) * Math.min(1, (z.dur - z.t) / Math.min(1.2, z.dur * 0.4)));
+        const R = z.radius * z.grow;
+        z.obj.material.opacity = (L.opacity || 0.5) * fade;
+        if (z.puffs) {
+            const arr = z.obj.geometry.attributes.position.array;
+            const H = (z.def.height || 2.2) * 0.55;
+            for (let k = 0; k < z.puffs.length; k++) {
+                const q = z.puffs[k];
+                q.a += q.sp * dt;
+                const rr = q.r * R * 0.8;
+                arr[k * 3] = Math.sin(q.a) * rr;
+                arr[k * 3 + 1] = 0.3 + q.h * H + Math.sin(z.t * 1.3 + q.ph) * 0.12 + (L.rise || 0) * z.t;
+                arr[k * 3 + 2] = Math.cos(q.a) * rr;
+            }
+            z.obj.geometry.attributes.position.needsUpdate = true;
+            z.obj.material.size = (L.size || 1.6) * (0.55 + 0.45 * z.grow);
+        } else {
+            z.obj.scale.setScalar(R);
+            z.obj.children[0].material.opacity = Math.min(1, (L.opacity || 0.5) * 1.4) * fade;
+        }
+        if (L.spores && fade > 0.3 && Math.random() < dt * L.spores) {
+            const a = Math.random() * Math.PI * 2;
+            const r = Math.sqrt(Math.random()) * R;
+            Enemies.fx.emit(z.pos.x + Math.sin(a) * r, z.pos.y + 0.1 + Math.random() * (L.type === 'puddle' ? 0.1 : 1.4), z.pos.z + Math.cos(a) * r,
+                (Math.random() - 0.5) * 0.3, 0.25 + Math.random() * 0.4, (Math.random() - 0.5) * 0.3, z.sc, 1.1, -0.1, 1);
+        }
+    },
+
+    fromNet(ev) {
+        if (ev[0] === 'q') {
+            const z = this.list.find(q => q.id === ev[1]);
+            if (z && z.sprung === undefined) {
+                this.spring(z, null);
+            }
+            return;
+        }
+        const def = this.kinds[ev[2]];
+        if (!def || this.list.some(z => z.id === ev[1])) {
+            return;
+        }
+        this.make(def, ev[1], +ev[3] || 0, +ev[4] || 0, +ev[5] || 0, +ev[6] || def.radius, +ev[7] || def.dur);
+    },
+
+    drop(z) {
+        this.group.remove(z.obj);
+        if (z.solid) {
+            return;
+        }
+        z.obj.material.dispose();
+        if (z.puffs) {
+            z.obj.geometry.dispose();
+        } else {
+            z.obj.children[0].material.dispose();
+        }
+    },
+
+    clear() {
+        for (const z of this.list) {
+            this.drop(z);
+        }
+        this.list.length = 0;
+        this.next = 1;
     }
 };
 

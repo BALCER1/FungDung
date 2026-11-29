@@ -3,6 +3,7 @@ const Players = {
     local: null,
     damageScale: 1,
     onRemoteHurt: null,
+    onRemoteSlow: null,
 
     make(id, opts = {}) {
         return {
@@ -87,6 +88,26 @@ const Players = {
             this.onRemoteHurt(p, dmg, o);
         }
         return dmg;
+    },
+
+    // Slows a player's movement to `k` of normal speed (0.45 = 45%) for `dur` seconds: an enemy's
+    // slime, a sticky puddle. Like damage, it lands on the player's own client: the host sends it to
+    // a guest through `onRemoteSlow` (Coop's `slow` message). Not skipped for god mode, so the
+    // effect can still be tested; it never deals damage.
+    slow(p, k, dur) {
+        if (!p || p.down || !(dur > 0) || !(k >= 0 && k < 1)) {
+            return false;
+        }
+        if (p.local) {
+            this.applySlow(k, dur);
+        } else if (this.onRemoteSlow) {
+            this.onRemoteSlow(p, k, dur);
+        }
+        return true;
+    },
+
+    applySlow(k, dur) {
+        Player.slow(k, dur);
     },
 
     // Healing. HP lives on the player's own client, so only the local player can be healed here.

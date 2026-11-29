@@ -297,6 +297,7 @@ const Coop = {
         Net.on('sh', (msg, from) => this.remoteShot(msg, from));
         Net.on('hm', msg => this.hitReport(msg));
         Net.on('hurt', msg => this.hurt(msg));
+        Net.on('slow', msg => this.slowed(msg));
         Enemies.remote = {
             fire: shot => {
                 this.shotOut(shot).f = 1;
@@ -344,6 +345,7 @@ const Coop = {
         Players.local.name = DB.name || 'You';
         Enemies.record = Net.isHost;
         Players.onRemoteHurt = Net.isHost ? (p, dmg, o) => this.sendHurt(p, dmg, o) : null;
+        Players.onRemoteSlow = Net.isHost ? (p, k, dur) => Net.sendTo(p.id, { t: 'slow', k: Math.round(k * 100) / 100, d: Math.round(dur * 100) / 100 }) : null;
         this.syncRoster();
     },
 
@@ -364,6 +366,7 @@ const Coop = {
         Players.local.id = 'local';
         Players.local.inRoom = true;
         Players.onRemoteHurt = null;
+        Players.onRemoteSlow = null;
         Players.damageScale = 1;
         Enemies.record = false;
         Enemies.partySize = 1;
@@ -705,6 +708,20 @@ const Coop = {
             dir: Array.isArray(msg.v) ? new THREE.Vector3(+msg.v[0] || 0, 0, +msg.v[1] || 0) : null,
             knock: +msg.k || 0, stun: +msg.s || 0, push: +msg.p || 0, shake: +msg.sh || 0
         });
+    },
+
+    // Host's `Players.slow` on us: `k` speed multiplier for `d` seconds.
+    slowed(msg) {
+        if (!this.running || !Net.isGuest || !Game.present || !Game.room || Players.local.down) {
+            return;
+        }
+        // 0 is a valid strength (rooted), so only a missing or broken value means "no slow".
+        const raw = +msg.k;
+        const k = Math.max(0, Math.min(1, Number.isFinite(raw) ? raw : 1));
+        const d = Math.max(0, Math.min(10, +msg.d || 0));
+        if (k < 1 && d > 0) {
+            Players.applySlow(k, d);
+        }
     },
 
     // ------------------------------------------------------------------ per frame

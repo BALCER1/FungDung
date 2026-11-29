@@ -164,6 +164,9 @@ const Settings = {
             if (typeof CaplingKit !== 'undefined') {
                 CaplingKit.setDetail(P.enemies);
             }
+            if (typeof HoardmaneKit !== 'undefined') {
+                HoardmaneKit.setDetail(P.enemies);
+            }
         }
         const relight = DETAIL.lighting !== P.lighting;
         const remote = DETAIL.remoteGuns !== P.remoteGuns;
