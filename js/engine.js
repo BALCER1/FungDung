@@ -68,6 +68,11 @@ const Input = {
             if (e.code === 'Space' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) {
                 e.preventDefault();
             }
+            // In game, Tab belongs to the game (party screen, or nothing if rebound): never let the
+            // browser move focus to a button or the address bar.
+            if (e.code === 'Tab' && typeof Game !== 'undefined' && Game.state === 'playing') {
+                e.preventDefault();
+            }
         });
         addEventListener('keyup', e => {
             this.keys[e.code] = false;

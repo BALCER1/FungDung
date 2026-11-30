@@ -29,7 +29,8 @@ const Mobile = {
         { label: 'SWAP', size: 56, r: 40, b: 210, hold: 'nextWeapon' },
         { label: 'II', size: 44, r: 10, t: 10, tap: () => Mobile.pause(), always: true },
         { label: 'MAP', size: 44, r: 62, t: 10, hold: 'map', always: true },
-        { label: 'GO', size: 44, r: 114, t: 10, hold: 'travel', always: true, show: () => !!Coop.deadline }
+        { label: 'GO', size: 44, r: 114, t: 10, hold: 'travel', always: true, show: () => !!Coop.deadline },
+        { label: 'TEAM', size: 44, r: 166, t: 10, hold: 'party', always: true }
     ],
 
     detect() {

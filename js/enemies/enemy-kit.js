@@ -2847,7 +2847,7 @@ const DevView = {
         this.labels.style.cssText = 'position:fixed;inset:0;pointer-events:none;font:11px/1.3 monospace;color:#fff';
         hud.appendChild(this.labels);
         this.panel = document.createElement('div');
-        this.panel.style.cssText = 'position:fixed;right:12px;top:12px;pointer-events:none;font:12px/1.4 monospace;color:#9effc9;background:#000b;padding:6px 9px;border-radius:4px;white-space:pre';
+        this.panel.style.cssText = 'position:fixed;right:12px;top:calc(12px + var(--perf-r, 0px));pointer-events:none;font:12px/1.4 monospace;color:#9effc9;background:#000b;padding:6px 9px;border-radius:4px;white-space:pre';
         hud.appendChild(this.panel);
         this.group = new THREE.Group();
         this.group.name = 'dev-overlay';

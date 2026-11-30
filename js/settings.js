@@ -13,13 +13,19 @@ const Settings = {
         quality: 'high',
         hitmarkers: 'color',
         damageNumbers: 'off',
-        showFps: false
+        fps: 'off',
+        fpsColor: 'white',
+        fpsPos: 'tl'
     },
     choices: {
         quality: ['high', 'medium', 'low'],
         hitmarkers: ['color', 'white', 'off'],
-        damageNumbers: ['off', 'stack', 'each']
+        damageNumbers: ['off', 'stack', 'each'],
+        fps: ['off', 'basic', 'detailed'],
+        fpsPos: ['tl', 'tc', 'tr']
     },
+    // The FPS counter colour is a button that cycles through these.
+    fpsColors: [['white', 'White'], ['black', 'Black'], ['invert', 'Inverted']],
 
     init() {
         let saved = {};
@@ -33,7 +39,11 @@ const Settings = {
         if (v.gunDetail && !saved.quality) {
             v.quality = v.gunDetail === 'potato' ? 'low' : v.gunDetail === 'medium' ? 'medium' : 'high';
         }
-        for (const k of ['enemyDetail', 'gunDetail', 'lighting', 'particles', 'deathFx', 'antialias', 'upscale']) {
+        // Saves from before the FPS counter options: the old checkbox becomes Basic.
+        if (saved.showFps && !saved.fps) {
+            v.fps = 'basic';
+        }
+        for (const k of ['enemyDetail', 'gunDetail', 'lighting', 'particles', 'deathFx', 'antialias', 'upscale', 'showFps']) {
             delete v[k];
         }
 
@@ -53,7 +63,9 @@ const Settings = {
             quality: $('setQuality'),
             hitmarkers: $('setHitmarkers'),
             damageNumbers: $('setDamageNumbers'),
-            showFps: $('setFps')
+            fps: $('setFps'),
+            fpsColor: $('setFpsColor'),
+            fpsPos: $('setFpsPos')
         };
 
         document.querySelectorAll('#optionsMenu .tabs button').forEach(btn => {
@@ -80,10 +92,13 @@ const Settings = {
             this.el[k].value = this.values[k];
             this.el[k].onchange = () => this.set(k, this.el[k].value);
         }
-        for (const k of ['showFps']) {
-            this.el[k].checked = this.values[k];
-            this.el[k].onchange = () => this.set(k, this.el[k].checked);
+        const colors = this.fpsColors.map(c => c[0]);
+        if (!colors.includes(this.values.fpsColor)) {
+            this.values.fpsColor = colors[0];
         }
+        this.el.fpsColor.onclick = () => {
+            this.set('fpsColor', colors[(colors.indexOf(this.values.fpsColor) + 1) % colors.length]);
+        };
 
         this.el.fullscreen.value = this.values.fullscreen ? 'fullscreen' : 'windowed';
         this.el.fullscreen.onchange = () => this.setFullscreen(this.el.fullscreen.value === 'fullscreen');
@@ -195,9 +210,9 @@ const Settings = {
             }
         }
         DETAIL.deathFx = P.deathFx;
-        if (Perf.on !== v.showFps) {
-            Perf.set(v.showFps);
-        }
+        Perf.configure(v.fps, v.fpsColor, v.fpsPos);
+        const color = this.fpsColors.find(c => c[0] === v.fpsColor);
+        this.el.fpsColor.innerHTML = `<i class="swatch ${color[0]}"></i>${color[1]}`;
 
         this.el.scaleOut.textContent = Math.round(v.renderScale * 100) + '%';
         this.el.fovOut.textContent = v.fov + '°';

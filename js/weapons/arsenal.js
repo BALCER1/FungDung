@@ -220,8 +220,10 @@ const Arsenal = {
 
     render() {
         renderer.render(scene, camera);
+        Perf.pass();
         if (!Players.local.down) {
             this.view.render(renderer, scene);
+            Perf.pass();
         }
     },
 

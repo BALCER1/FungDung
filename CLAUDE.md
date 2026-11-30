@@ -63,7 +63,7 @@ All files are classic scripts loaded in order by `Proj.html`. They share one glo
 | `js/rng.js` | `Rng`: seeded random streams. `Rng.w()` for world generation, `Rng.ai()` for enemy decisions |
 | `js/engine.js` | `scene`, `camera`, `renderer`, `Input`, `Player`, `RoomBuilder`, `colTop`, `snapDown` |
 | `js/batch.js` | `MeshBatch`: merges a model into few draw calls, one per material (guns, hands and enemies, every detail level). Opt-in `colors` also merges vertex-coloured meshes (Capling) |
-| `js/settings.js`, `js/perf.js` | Settings screen, FPS counter |
+| `js/settings.js`, `js/perf.js` | Settings screen, FPS counter (`Perf`: Off / Basic one line / Detailed monitor with graph; colour white, black or inverted; position. `Arsenal.render` calls `Perf.pass()` after each render pass for draw calls and triangles. A counter in a top corner sets `--perf-l` / `--perf-r`, which push the stage label, party list and dev panel down) |
 | `js/rooms/room-kit.js` | `Rooms` registry, `Door`, `RoomKit` (procedural room pieces) |
 | `js/rooms/*.js` | One `Rooms.register(type, { build(b, node) })` per room type |
 | `js/weapons/weapon-kit.js` | `WeaponKit`, `WeaponBuilder`, `SporeFX`, `SporeProjectiles`, `Weapon`, `WeaponView`, `ScopeOverlay`, `Weapons` registry |
@@ -84,6 +84,7 @@ All files are classic scripts loaded in order by `Proj.html`. They share one glo
 | `js/lobby.js` | `Lobby`: Multiplayer, Host, Join and Lobby screens, invite links |
 | `js/coop.js` | `Avatar` (remote player blob with gun and hands), `Coop`: player state sync, room travel, party indicator |
 | `js/life.js` | `Life`: downed, bleed-out, spectator camera, hold-E revive, shop vending machine respawn |
+| `js/party-board.js` | `PartyBoard`: party screen held open with the `party` key (Tab) while playing: static blob picture per player colour, name, status, weapon, health, ping bars and route from `Net.links`. Tunables in `CONFIG.party` |
 | `js/mobile.js` | `Mobile`: temporary touch controls (move stick, drag to look, buttons). On for coarse-pointer touch devices, `?touch=1` / `?touch=0` force it. Buttons press actions through `Keys.setVirtual`; the stick feeds `Player.update` through `Mobile.axis()`; `Game.lock` skips pointer lock. Tunables in `CONFIG.touch` |
 | `js/game.js` | `Game`: states, screens, room lifecycle, main loop |
 
@@ -207,6 +208,12 @@ All files are classic scripts loaded in order by `Proj.html`. They share one glo
   handler with `Net.on(type, (msg, fromId) => ...)`. `fromId` is null on guests (it came from the
   host). Send with `Net.send` (guest to host), `Net.broadcast` and `Net.sendTo` (host).
 - Built-in types: `hello`, `welcome`, `reject`, `roster`, `ping`, `pong`, `bye`, `closed`, `start`.
+  The host's `ping` (every `CONFIG.lobby.pingEvery` s) carries `s` (its clock) and `l`, the link
+  table; guests echo `s` in `pong`, which gives the host each guest's round trip. `Net.links` is
+  `{ guestId: [ping ms or -1, route, lagging] }` on every client; route (`Net.routeOf`, from the
+  selected ICE candidate pair) is `'direct'`, `'lan'`, `'relay'` or `''`.
+- In game (`'playing'`) Tab's browser default is always blocked (`Input.init`), so it never moves
+  focus, whatever it is bound to.
   Bump `CONFIG.netVersion` whenever the message format or shared game rules change, so mismatched
   builds refuse to connect.
 - The host checks version, started, full and password again when a guest connects, even though
@@ -589,8 +596,9 @@ spawning, hide, pile, rage, heal and swipe range in `CONFIG.hoardmane`.
     - Air slam: `power` capped from `by.peakY` (highest position the host saw in the last 2.5 s,
       kept in `Coop.apply`).
   - `CONFIG.netVersion` was 11 for the hammer, 12 for the Capling, 13 for the spear's grapnel throw,
-    14 for the Chanterelle revolvers' throw check (`def.validate`, so their `sh` carries `a` / `k`);
-    it is 15 since the Hoardmane (events `n`, `f`, `x`, `z`, the `slow` message, new intents).
+    14 for the Chanterelle revolvers' throw check (`def.validate`, so their `sh` carries `a` / `k`),
+    15 for the Hoardmane (events `n`, `f`, `x`, `z`, the `slow` message, new intents); it is 16
+    since ping measurement (`ping` / `pong` fields for the party screen).
 - Model: the head is a `head` group (squash) holding `fleshG` (core and veins, bulges), five
   pairs of shell plates hinged on the dorsal ridge (`rotation.z` opens them like wing cases,
   `rotation.x` lifts them), belly scutes, the striking face (-z), crown, mandibles, antennae and

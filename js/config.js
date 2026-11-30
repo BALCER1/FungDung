@@ -15,7 +15,7 @@ const CONFIG = {
     touch: { look: 2.2, stick: 60, dead: 0.12, sprint: 0.95 },
     stages: 12,
     version: '1.0',
-    netVersion: 15,
+    netVersion: 16,
     coopEnemyCount: 0.3,
     coopEnemyDamage: 0.3,
     coopEnemyHealth: 0,
@@ -62,10 +62,20 @@ const CONFIG = {
         heartbeat: 15,
         refresh: 4,
         connectTimeout: 15,
-        pingEvery: 4,
+        pingEvery: 1,       // also how often the party screen's ping updates
         pingTimeout: 16,
         stun: 'stun:stun.l.google.com:19302',
         stunTimeout: 3
+    },
+    // Party screen (hold Tab, js/party-board.js). bars: ping in ms at or under which a player shows
+    // 4, 3 or 2 signal bars (1 above that). stale: seconds with nothing heard from a player before
+    // their link shows as lagging. refresh: screen updates a second. routeEvery: pings between
+    // checks of how each connection travels (direct, LAN or relay).
+    party: {
+        bars: [60, 120, 200],
+        stale: 2.5,
+        refresh: 5,
+        routeEvery: 5
     },
     relay: {
         fn: 'turn',

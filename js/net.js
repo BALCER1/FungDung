@@ -20,6 +20,11 @@ const Net = {
     relayList: null,
     relayAt: 0,
     relayFailAt: -Infinity,
+    // Connection quality for the party screen (PartyBoard): guest id -> [ping ms (-1 = not yet),
+    // route ('direct', 'lan', 'relay' or ''), lagging (1 = nothing heard for CONFIG.party.stale s)].
+    // The host measures it and sends it to everyone with each ping.
+    links: {},
+    pings: 0,
 
     TEXT: {
         noPeer: 'Multiplayer could not load. Check your connection and reload the page.',
@@ -348,7 +353,7 @@ const Net = {
     },
 
     accept(conn) {
-        const g = { conn, id: conn.peer, name: '', ok: false, heard: performance.now() };
+        const g = { conn, id: conn.peer, name: '', ok: false, heard: performance.now(), rtt: -1, route: '' };
         setTimeout(() => {
             if (!g.ok) {
                 this.hangUp(conn);
@@ -391,6 +396,10 @@ const Net = {
             return;
         }
         if (msg.t === 'pong') {
+            if (typeof msg.s === 'number') {
+                const ms = Math.max(0, performance.now() - msg.s);
+                g.rtt = g.rtt < 0 ? ms : g.rtt * 0.7 + ms * 0.3;
+            }
             return;
         }
         const handler = this.handlers[msg.t];
@@ -426,12 +435,25 @@ const Net = {
         const now = performance.now();
         const limit = CONFIG.lobby.pingTimeout * 1000;
         if (this.isHost) {
-            this.broadcast({ t: 'ping' });
             for (const g of [...this.guests.values()]) {
                 if (now - g.heard > limit) {
                     this.lost(g);
                 }
             }
+            if (this.pings++ % CONFIG.party.routeEvery === 0) {
+                for (const g of this.guests.values()) {
+                    this.routeOf(g.conn).then(r => {
+                        g.route = r;
+                    });
+                }
+            }
+            const stale = CONFIG.party.stale * 1000;
+            const links = {};
+            for (const g of this.guests.values()) {
+                links[g.id] = [Math.round(g.rtt), g.route, now - g.heard > stale ? 1 : 0];
+            }
+            this.links = links;
+            this.broadcast({ t: 'ping', s: now, l: links });
         } else if (this.isGuest && now - this.heard > limit) {
             this.closed('lost');
         }
@@ -574,6 +596,40 @@ const Net = {
         return parts.join(', ');
     },
 
+    // How a connection travels: 'lan' (both ends on the local network), 'direct' (peer to peer
+    // over the internet), 'relay' (through the TURN server) or '' if the browser cannot tell.
+    async routeOf(conn) {
+        const pc = conn && conn.peerConnection;
+        if (!pc) {
+            return '';
+        }
+        try {
+            const stats = await pc.getStats();
+            let pair = null;
+            stats.forEach(s => {
+                if (s.type === 'transport' && s.selectedCandidatePairId) {
+                    pair = stats.get(s.selectedCandidatePairId) || pair;
+                }
+            });
+            if (!pair) {
+                stats.forEach(s => {
+                    if (!pair && s.type === 'candidate-pair' && (s.selected || (s.nominated && s.state === 'succeeded'))) {
+                        pair = s;
+                    }
+                });
+            }
+            if (!pair) {
+                return '';
+            }
+            const a = stats.get(pair.localCandidateId);
+            const b = stats.get(pair.remoteCandidateId);
+            const types = [a && a.candidateType, b && b.candidateType];
+            return types.includes('relay') ? 'relay' : types[0] === 'host' && types[1] === 'host' ? 'lan' : 'direct';
+        } catch (err) {
+            return '';
+        }
+    },
+
     describe(c) {
         const addr = c.address || c.ip || '';
         const where = !addr ? (c.candidateType === 'host' ? 'hidden' : '?')
@@ -590,7 +646,8 @@ const Net = {
         }
         this.heard = performance.now();
         if (msg.t === 'ping') {
-            this.send({ t: 'pong' });
+            this.send({ t: 'pong', s: msg.s });
+            this.links = msg.l && typeof msg.l === 'object' ? msg.l : {};
         } else if (msg.t === 'roster') {
             this.roster = msg.roster || [];
             this.rosterChanged();
@@ -688,6 +745,8 @@ const Net = {
         this.link = null;
         this.started = false;
         this.pending = null;
+        this.links = {};
+        this.pings = 0;
         if (!peer) {
             return;
         }

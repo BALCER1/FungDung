@@ -19,6 +19,7 @@ const Game = {
         Net.init();
         Lobby.init();
         Coop.init();
+        PartyBoard.init();
         Arsenal.init();
         Vitals.init();
         Players.init();
@@ -336,6 +337,7 @@ const Game = {
             DamageNumbers.update(dt);
             Arsenal.render();
         }
+        PartyBoard.update(interval / 1000);
         Perf.frame(interval, performance.now() - start);
         requestAnimationFrame(t => this.loop(t));
     }
