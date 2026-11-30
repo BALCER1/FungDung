@@ -10,6 +10,9 @@ const CONFIG = {
     step: 0.5,
     fov: 75,
     sensitivity: 0.002,
+    // Touch controls (js/mobile.js): look = view turn per dragged pixel, as a multiple of
+    // `sensitivity`; stick = move stick radius in px; dead = stick dead zone; sprint = push to sprint.
+    touch: { look: 2.2, stick: 60, dead: 0.12, sprint: 0.95 },
     stages: 12,
     version: '1.0',
     netVersion: 15,

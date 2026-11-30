@@ -225,8 +225,16 @@ const Player = {
     },
 
     update(dt) {
-        const fwd = (Keys.held('forward') ? 1 : 0) - (Keys.held('back') ? 1 : 0);
-        const str = (Keys.held('right') ? 1 : 0) - (Keys.held('left') ? 1 : 0);
+        let fwd = (Keys.held('forward') ? 1 : 0) - (Keys.held('back') ? 1 : 0);
+        let str = (Keys.held('right') ? 1 : 0) - (Keys.held('left') ? 1 : 0);
+        // Touch stick: analog, so a half push walks at half speed.
+        let push = 1;
+        const stick = Mobile.on ? Mobile.axis() : null;
+        if (stick) {
+            fwd = stick.fwd;
+            str = stick.str;
+            push = stick.push;
+        }
         this.crouching = Keys.held('crouch');
         this.crouchK += ((this.crouching ? 1 : 0) - this.crouchK) * (1 - Math.exp(-CONFIG.crouch.rate * dt));
         if (this.slowT > 0) {
@@ -240,8 +248,8 @@ const Player = {
         let wz = -str * sin - fwd * cos;
         const len = Math.hypot(wx, wz);
         if (len > 0) {
-            wx = wx / len * speed;
-            wz = wz / len * speed;
+            wx = wx / len * speed * push;
+            wz = wz / len * speed * push;
         }
 
         let accel = CONFIG.accel;

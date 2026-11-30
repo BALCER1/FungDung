@@ -84,6 +84,7 @@ All files are classic scripts loaded in order by `Proj.html`. They share one glo
 | `js/lobby.js` | `Lobby`: Multiplayer, Host, Join and Lobby screens, invite links |
 | `js/coop.js` | `Avatar` (remote player blob with gun and hands), `Coop`: player state sync, room travel, party indicator |
 | `js/life.js` | `Life`: downed, bleed-out, spectator camera, hold-E revive, shop vending machine respawn |
+| `js/mobile.js` | `Mobile`: temporary touch controls (move stick, drag to look, buttons). On for coarse-pointer touch devices, `?touch=1` / `?touch=0` force it. Buttons press actions through `Keys.setVirtual`; the stick feeds `Player.update` through `Mobile.axis()`; `Game.lock` skips pointer lock. Tunables in `CONFIG.touch` |
 | `js/game.js` | `Game`: states, screens, room lifecycle, main loop |
 
 ## Things that bite

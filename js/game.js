@@ -25,6 +25,7 @@ const Game = {
         Enemies.init();
         MapView.init();
         Life.init();
+        Mobile.init();
 
         const on = (id, fn) => document.getElementById(id).addEventListener('click', fn);
         on('singleBtn', () => this.startRun());
@@ -124,6 +125,13 @@ const Game = {
     },
 
     lock() {
+        // Touch has no pointer lock: start playing straight away.
+        if (Mobile.on) {
+            Mobile.fullscreen();
+            Input.resetLook();
+            this.setState('playing');
+            return;
+        }
         const el = renderer.domElement;
         let req;
         try {

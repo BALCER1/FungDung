@@ -122,7 +122,27 @@ const Keys = {
     held(id) {
         const b = this.binds[id];
         const k = Input.keys;
-        return !!((b[0] && k[b[0]]) || (b[1] && k[b[1]]));
+        return !!((b[0] && k[b[0]]) || (b[1] && k[b[1]]) || this.virt[id]);
+    },
+
+    // Touch controls (`Mobile`): hold or let go of an action as if its key were pressed, running
+    // the same press and release handlers.
+    virt: {},
+    setVirtual(id, down) {
+        if (!!this.virt[id] === down) {
+            return;
+        }
+        this.virt[id] = down;
+        const fns = (down ? this.press : this.release)[id];
+        if (fns) {
+            const e = { type: 'touch', code: null, repeat: false, button: 0, preventDefault() {} };
+            fns.forEach(fn => fn(e));
+        }
+    },
+    releaseVirtual() {
+        for (const id in this.virt) {
+            this.setVirtual(id, false);
+        }
     },
 
     onPress(id, fn) {
