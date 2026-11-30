@@ -1315,7 +1315,8 @@ class Hoardmane extends Enemy {
         }
         if ((!this.path || now > this.pathT || this.goalCell !== goal) && Enemies.pathBudget > 0) {
             Enemies.pathBudget--;
-            this.path = g.path(here, goal, 6000);
+            // The whole grid: the way up a ledge can be the stairs at its far end.
+            this.path = g.path(here, goal, g.n);
             this.pathI = 1;
             this.goalCell = goal;
             this.pathT = now + 1.5 + Rng.ai() * 0.5;
@@ -1886,18 +1887,104 @@ class HoardmaneMind extends HiveMind {
         return (v.x * dx + v.z * dz) / d;
     }
 
-    // A nav grid with room for its body, built once per room on the host. Floor only: balconies,
-    // crates, raised platforms and anything with a ceiling over it are blocked, so it never climbs
-    // and never gets stuck under something.
+    // A nav grid with room for its body, built once per room on the host. It walks wherever its
+    // feet can step: the floor, mound tiers, stairs and ramps, and the ledges and balconies the
+    // stairs lead up to. It never climbs or drops (no rise taller than a step), so crate and cover
+    // tops are cut off, and so is anything with a roof low over it or too little headroom.
     grid() {
         const room = Enemies.room;
         if (this.big && this.big.room === room) {
             return this.big;
         }
         const g = new NavGrid(room, { radius: this.def.navRadius });
-        g.setLayer(true);
-        for (let i = 0; i < g.n; i++) {
-            if (g.over[i] || g.deck[i] || (g.h[i] > 0.6 && !g.ramp[i])) {
+        g.setLayer(false);
+        g.maxClimb = Nav.STEP;
+        const n = g.n;
+        const nx = g.nx;
+        const nz = g.nz;
+        // Cells where its body would push into a balcony slab from below or beside it.
+        const nearDeck = new Uint8Array(n);
+        const R = this.def.navRadius / g.cs + 0.5;
+        const r = Math.ceil(R);
+        for (let i = 0; i < n; i++) {
+            if (!g.deck[i]) {
+                continue;
+            }
+            const ax = i % nx;
+            const az = Math.floor(i / nx);
+            for (let dz = -r; dz <= r; dz++) {
+                for (let dx = -r; dx <= r; dx++) {
+                    const x = ax + dx;
+                    const z = az + dz;
+                    if (x >= 0 && z >= 0 && x < nx && z < nz && dx * dx + dz * dz <= R * R) {
+                        nearDeck[z * nx + x] = 1;
+                    }
+                }
+            }
+        }
+        const roof = room.bounds && room.bounds.H ? room.bounds.H : Infinity;
+        for (let i = 0; i < n; i++) {
+            if (g.blocked[i] || g.deck[i]) {
+                continue;
+            }
+            if (g.ramp[i]) {
+                // Stairs: the height under its feet. Its wide body lets the ledge at the top
+                // bleed onto the last steps, which would read as a climb; a small overlap only.
+                if (g.h[i] > g.raw[i] + Nav.STEP + 0.3) {
+                    g.blocked[i] = 1;
+                } else {
+                    g.h[i] = g.raw[i];
+                }
+                continue;
+            }
+            // Under a roof, against a slab, or beside something taller than a step (its body
+            // would be lifted onto it or blocked by it).
+            if (g.over[i] || nearDeck[i] || g.h[i] > g.raw[i] + Nav.STEP) {
+                g.blocked[i] = 1;
+            }
+        }
+        for (let i = 0; i < n; i++) {
+            if (!g.blocked[i] && g.h[i] + this.def.height > roof) {
+                g.blocked[i] = 1;
+            }
+        }
+        // Keep only what it can walk to from the main floor (the biggest connected area).
+        const comp = new Int32Array(n).fill(-1);
+        const stack = [];
+        let main = -1;
+        let mainN = 0;
+        for (let s = 0; s < n; s++) {
+            if (g.blocked[s] || comp[s] >= 0) {
+                continue;
+            }
+            let count = 0;
+            comp[s] = s;
+            stack.push(s);
+            while (stack.length) {
+                const a = stack.pop();
+                count++;
+                const ax = a % nx;
+                const az = Math.floor(a / nx);
+                for (let d = 0; d < 4; d++) {
+                    const x = ax + Nav.DX[d];
+                    const z = az + Nav.DZ[d];
+                    if (x < 0 || z < 0 || x >= nx || z >= nz) {
+                        continue;
+                    }
+                    const b = z * nx + x;
+                    if (comp[b] < 0 && g.flat(a, b)) {
+                        comp[b] = s;
+                        stack.push(b);
+                    }
+                }
+            }
+            if (count > mainN) {
+                mainN = count;
+                main = s;
+            }
+        }
+        for (let i = 0; i < n; i++) {
+            if (!g.blocked[i] && comp[i] !== main) {
                 g.blocked[i] = 1;
             }
         }
@@ -2170,7 +2257,7 @@ class HoardmaneMind extends HiveMind {
             intent = 'chase';
         } else if (front < Infinity && d < front + 1 && d < pref - 3) {
             why = 'hanging back behind the others';
-        } else if (!this.backCovered(e, e.pos.x, e.pos.z) && now > e.goalT + 4) {
+        } else if (!this.backCovered(e, e.pos.x, e.pos.z, e.pos.y) && now > e.goalT + 4) {
             why = 'finding a wall for its back';
         }
         if (!why) {
@@ -2228,7 +2315,7 @@ class HoardmaneMind extends HiveMind {
     }
 
     // Is there a wall behind a spot (away from the players), close enough to cover its pile?
-    backCovered(e, x, z) {
+    backCovered(e, x, z, y = 0) {
         const nav = Enemies.nav;
         const c = this.centroid(_hdv2);
         const dx = x - c.x;
@@ -2237,7 +2324,7 @@ class HoardmaneMind extends HiveMind {
         for (const r of [1.8, 2.6, 3.4]) {
             for (const off of [0, 0.4, -0.4]) {
                 const a = Math.atan2(dx, dz) + off;
-                if (nav.raw[nav.cell(x + Math.sin(a) * r, z + Math.cos(a) * r)] > 2) {
+                if (nav.raw[nav.cell(x + Math.sin(a) * r, z + Math.cos(a) * r)] > y + 2) {
                     return true;
                 }
             }
@@ -2285,7 +2372,7 @@ class HoardmaneMind extends HiveMind {
                     s -= 8;
                 }
             }
-            if (this.backCovered(e, x, z)) {
+            if (this.backCovered(e, x, z, g.h[i])) {
                 s += 4;
             }
             if (targets.length > 1) {

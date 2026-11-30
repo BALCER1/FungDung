@@ -444,9 +444,13 @@ spawning, hide, pile, rage, heal and swipe range in `CONFIG.hoardmane`.
     fast a player is coming at it.
   - Calm it sits and breathes; sight or noise wakes it (`rise`, half as long with a player close).
   - Engaged it holds at `keepMin`..`keepMax` (ideally `keep`, `behind` m behind the nearest other
-    fighting enemy). `pickSpot` (on its own wide `NavGrid`, `grid()`: radius `navRadius`, floor
-    only) scores range, sight of the target and of other players, a wall behind it (`backCovered`,
-    covers the pile), all players in its front arc (`spread`), the front line, and walking distance.
+    fighting enemy). `pickSpot` (on its own wide `NavGrid`, `grid()`: radius `navRadius`, top layer,
+    steps only: floor, mound tiers, stairs (ramp cells use the height under its centre) and the
+    ledges and balconies they lead to; no climbs or drops, so anything not connected to the main
+    floor by steps, like crate and cover tops, is blocked, as are cells under roofs, beside slabs or
+    without headroom; `walkTo` lets A* search the whole grid) scores range, sight of the target and
+    of other players, a wall behind it (`backCovered`, taller than 2 m above the spot, covers the
+    pile), all players in its front arc (`spread`), the front line, and walking distance.
     It approaches at `approach` (1.15 m/s), repositions at `walk` (1.6), turns at `move.turn` (0.9
     rad/s), and turns fast (`panicTurn`) toward a player who just shot the pile.
   - Fleeing: a player inside `fleeDist` (11 m) closing faster than `fleeClosing`, or inside
