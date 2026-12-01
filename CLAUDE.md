@@ -86,6 +86,8 @@ All files are classic scripts loaded in order by `Proj.html`. They share one glo
 | `js/life.js` | `Life`: downed, bleed-out, spectator camera, hold-E revive, shop vending machine respawn |
 | `js/party-board.js` | `PartyBoard`: party screen held open with the `party` key (Tab) while playing: static blob picture per player colour, name, status, weapon, health, ping bars and route from `Net.links`. Tunables in `CONFIG.party` |
 | `js/mobile.js` | `Mobile`: temporary touch controls (move stick, drag to look, buttons). On for coarse-pointer touch devices, `?touch=1` / `?touch=0` force it. Buttons press actions through `Keys.setVirtual`; the stick feeds `Player.update` through `Mobile.axis()`; `Game.lock` skips pointer lock. Tunables in `CONFIG.touch` |
+| `js/loading.js` | `Loading`: loading screen on every room entry (see "Loading screen and intro"). Pictures in `media/loading/`. Tunables in `CONFIG.loading` |
+| `js/intro.js` | `Intro`: SporeBound title card (`media/intro.gif`) over the main menu when the page opens. Tunables in `CONFIG.intro` |
 | `js/game.js` | `Game`: states, screens, room lifecycle, main loop |
 
 ## Things that bite
@@ -101,9 +103,11 @@ All files are classic scripts loaded in order by `Proj.html`. They share one glo
   cleared so an open menu cannot move the player.
 - `Game.present` says whether the local player is physically in the loaded room. A co-op host on
   the waiting map has a room loaded but is not present. `Game.roomKey` is `'layer:index'`.
-- Headless Chrome cannot take pointer lock, so `enterRoom` ends in `'paused'` there. Tests set
-  `'playing'` by hand, and again after the pointer-lock error lands (keep re-setting it). The game
-  opens straight on the main menu (there is no intro). SwiftShader runs at about 10 fps and `dt`
+- Headless Chrome cannot take pointer lock, so `enterRoom` ends in `'paused'` there. `enterRoom`
+  returns at once and the room is built a few frames later behind the loading screen: wait until
+  `Loading.active` is false (several seconds under SwiftShader) before setting `'playing'` by hand, and set it again after
+  the pointer-lock error lands (keep re-setting it). Under automation (`navigator.webdriver`) or
+  with `?intro=0` the game opens straight on the main menu with no intro. SwiftShader runs at about 10 fps and `dt`
   is capped at 0.05, so wait on weapon time (`prevFireT` / `prevActT`, which is what the pose
   used) rather than wall-clock sleeps, and freeze with `Game.state = 'paused'` before a screenshot.
 - `Player.moveScale` and `Player.noJump` are set every frame by `Arsenal.update` from the held
@@ -240,7 +244,8 @@ All files are classic scripts loaded in order by `Proj.html`. They share one glo
 - `Coop.begin()` runs when the host presses Start and when a guest receives `start`. `Coop.end()`
   runs from `Game.toMenu` and when the connection closes. While `Coop.running`, the local player
   record uses `Net.id` as its id, and remote players are added to `Players.list`.
-- Only the host picks rooms. `Coop.hostPick(node)` builds the room, then broadcasts `room`. Guests
+- Only the host picks rooms. `Coop.hostPick(node)` builds the room (behind its loading screen),
+  then broadcasts `room` from `enterRoom`'s `after` callback, so a guest's `enq` finds it. Guests
   on the waiting map enter at once. Guests still in the old room get a prompt and are moved after
   `CONFIG.travelCountdown` seconds, or as soon as they are back in `'playing'`.
 - Passing the door calls `Coop.atDoor()`. A guest unloads its room and waits on a read-only map.
@@ -259,7 +264,7 @@ All files are classic scripts loaded in order by `Proj.html`. They share one glo
 - Player records have `down` and `dead`. Alive: both false. Downed: `down`. Spectating: `down` and
   `dead`. Anything that skips `down` (`Players.active`, `Players.hurt`, enemy targeting) skips
   spectators too. The local player's flags are owned by `Life`; remote flags come from state bits
-  64 (down) and 128 (dead).
+  64 (down) and 128 (dead) (also 256 god, 512 crouching, 1024 loading).
 - Reaching 0 HP calls `Life.goDown`. The host (or singleplayer) loses the run when every player in
   `Players.list` is `down`, then broadcasts `lost`. Singleplayer therefore still dies at once.
 - Downed: no movement or weapons, camera at `CONFIG.downed.eye`, bleeds out after
@@ -598,7 +603,8 @@ spawning, hide, pile, rage, heal and swipe range in `CONFIG.hoardmane`.
   - `CONFIG.netVersion` was 11 for the hammer, 12 for the Capling, 13 for the spear's grapnel throw,
     14 for the Chanterelle revolvers' throw check (`def.validate`, so their `sh` carries `a` / `k`),
     15 for the Hoardmane (events `n`, `f`, `x`, `z`, the `slow` message, new intents); it is 16
-    since ping measurement (`ping` / `pong` fields for the party screen).
+    for ping measurement (`ping` / `pong` fields for the party screen); it is 17 since loading
+    screens (state bit 1024).
 - Model: the head is a `head` group (squash) holding `fleshG` (core and veins, bulges), five
   pairs of shell plates hinged on the dorsal ridge (`rotation.z` opens them like wing cases,
   `rotation.x` lifts them), belly scutes, the striking face (-z), crown, mandibles, antennae and
@@ -697,6 +703,31 @@ rig's `stats.kick`. Throw numbers are in `throwT`.
   thrown hit only if the enemy is within `reach + radius + hitRadius + netSlack` of the thrower's
   eye, at most `maxHits` per throw window (`by.eagleNet`); damage is clamped to `throwT.damage`
   as before.
+
+## Loading screen and intro
+
+- `Game.enterRoom(node, after)` unloads the old room, sets state `'loading'`, asks for pointer lock
+  at once (still inside the click's gesture) and calls `Loading.start`. `Loading.update` (from
+  `Game.loop`, one step a frame so the bar moves) paints the screen, runs `Game.buildRoom` and
+  `after`, waits for the host's enemy list on guests (`Enemies.synced`, up to `syncWait`), merges
+  enemy batches, `renderer.compile`s the room and then each gun that is not held (added to the
+  camera for one compile), and lets `Game.loop` draw `warmFrames` frames behind it. Then
+  `Game.roomReady` does what the end of `enterRoom` used to (playing, or entering + lock).
+- The bar shows the real progress. There is no minimum time and it never waits for its picture
+  (that appears when it has downloaded), so a quick load lifts at once. The picture is shown whole
+  (`contain`) over a blurred copy of itself that fills the rest of the screen.
+- `'loading'` is not in `Game.liveStates`, so nothing in the room runs while it is up. Pointer
+  lock events during loading do not change the state. `Game.unloadRoom` calls `Loading.cancel`.
+- Co-op: `Players.local.loading` goes out as state bit 1024 (`p.loading`, `p.loadT`). The host
+  skips `Enemies.update` while a guest in its room is loading (`Loading.holds()`), at most
+  `CONFIG.loading.holdMax` s per load.
+- Pictures are a shuffled deck (`Math.random`, cosmetic); the next one is preloaded. Titles come
+  from the file names (to add one, put it in `media/loading/` and its name in `Loading.STORY`).
+- Intro: `#intro` (with the gif) is in the page, so it shows while the scripts download; an inline
+  script after it leaves it out with `?intro=0`, invite links (`?lobby=`) and `navigator.webdriver`,
+  and sets `window.introShownAt`. `Intro` keeps it `CONFIG.intro.time` s from then, but at least
+  `settle` s after `Game.init` (so the main menu's own fade-in is over), then fades it straight into
+  the menu. Any key, click or touch skips it once the game has loaded.
 
 ## Seeded randomness
 

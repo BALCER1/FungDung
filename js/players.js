@@ -27,6 +27,8 @@ const Players = {
             down: false,
             dead: false,
             god: false,
+            loading: false,
+            loadT: 0,
             rv: '',
             rvT: 0,
             nav: { floor: 0, top: false, cells: [0, 0] },

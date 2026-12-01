@@ -27,6 +27,8 @@ const Game = {
         MapView.init();
         Life.init();
         Mobile.init();
+        Loading.init();
+        Intro.init();
 
         const on = (id, fn) => document.getElementById(id).addEventListener('click', fn);
         on('singleBtn', () => this.startRun());
@@ -68,12 +70,17 @@ const Game = {
         document.addEventListener('pointerlockchange', () => {
             if (document.pointerLockElement === renderer.domElement) {
                 Input.resetLook();
-                this.setState('playing');
+                if (!Loading.active) {
+                    this.setState('playing');
+                }
             } else if (this.state === 'playing') {
                 this.setState('paused');
             }
         });
         document.addEventListener('pointerlockerror', () => {
+            if (Loading.active) {
+                return;
+            }
             this.setState('paused');
             this.el.warn.hidden = false;
         });
@@ -133,6 +140,10 @@ const Game = {
             this.setState('playing');
             return;
         }
+        this.requestLock();
+    },
+
+    requestLock() {
         const el = renderer.domElement;
         let req;
         try {
@@ -193,8 +204,23 @@ const Game = {
         this.lock();
     },
 
-    enterRoom(node) {
+    enterRoom(node, after) {
         this.unloadRoom();
+        this.setState('loading');
+        if (Mobile.on) {
+            Mobile.fullscreen();
+        } else if (document.pointerLockElement !== renderer.domElement) {
+            this.requestLock();
+        }
+        Loading.start(node, () => {
+            this.buildRoom(node);
+            if (after) {
+                after();
+            }
+        });
+    },
+
+    buildRoom(node) {
         RunMap.visit(node);
         this.def = Rooms.get(node.type);
         const b = new RoomBuilder();
@@ -219,6 +245,9 @@ const Game = {
         scene.fog = b.fog;
         this.el.stageLabel.textContent = `Stage ${node.layer + 1} / ${RunMap.layers.length} - ${this.def.name}` +
             (Settings.values.devMode ? ` - seed ${Rng.seed}` : '');
+    },
+
+    roomReady() {
         if (document.pointerLockElement === renderer.domElement) {
             Input.resetLook();
             this.setState('playing');
@@ -229,6 +258,7 @@ const Game = {
     },
 
     unloadRoom() {
+        Loading.cancel();
         Enemies.clear();
         GroundFX.clear();
         this.roomKey = '';
@@ -322,7 +352,9 @@ const Game = {
                 Player.update(dt);
             }
             Players.update(dt);
-            Enemies.update(dt);
+            if (!Loading.holds()) {
+                Enemies.update(dt);
+            }
             this.updateRoom(dt);
             Arsenal.update(dt);
             GroundFX.update(dt);
@@ -332,6 +364,7 @@ const Game = {
         if (coop) {
             Coop.frame(interval / 1000);
         }
+        Loading.update(dt);
         if (this.room && this.state !== 'mapview' && this.state !== 'map') {
             Life.view(dt);
             DamageNumbers.update(dt);

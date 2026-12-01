@@ -285,6 +285,153 @@
     transform: translateY(-1px);
   }
 
+  #loading {
+    position: fixed;
+    inset: 0;
+    z-index: 19;
+    overflow: hidden;
+    background: #0d0c0b;
+    color: #f4ead2;
+    cursor: none;
+    transition: opacity .35s ease;
+  }
+
+  #loading.out {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  #loadBack,
+  #loadArt {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity .25s ease;
+  }
+
+  #loadArt {
+    background: center / contain no-repeat;
+  }
+
+  #loadBack {
+    inset: -40px;
+    background: center / cover no-repeat;
+    filter: blur(24px) brightness(.45);
+  }
+
+  #loadArt.in,
+  #loadBack.in {
+    opacity: 1;
+  }
+
+  #loadShade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, rgba(10, 8, 6, .9) 0, rgba(10, 8, 6, .55) 22%, transparent 48%);
+  }
+
+  #loadFoot {
+    position: absolute;
+    left: 5vw;
+    right: 5vw;
+    bottom: 5vh;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, .6);
+  }
+
+  #loadTitle {
+    margin: 2px 0 6px;
+    font-size: clamp(28px, 4.4vw, 56px);
+    font-weight: 900;
+    letter-spacing: 1px;
+    line-height: 1.05;
+  }
+
+  #loadRow {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 10px;
+    font-size: 14px;
+    color: rgba(244, 234, 210, .8);
+  }
+
+  #loadPct {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #f4ead2;
+  }
+
+  #loadBar {
+    height: 6px;
+    border-radius: 3px;
+    overflow: hidden;
+    background: rgba(244, 234, 210, .18);
+    box-shadow: 0 1px 8px rgba(0, 0, 0, .5);
+  }
+
+  #loadFill {
+    height: 100%;
+    background: linear-gradient(90deg, #e2652f, #f3b35c);
+    transform: scaleX(0);
+    transform-origin: left center;
+  }
+
+  #intro {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    overflow: hidden;
+    background: #000;
+    transition: opacity .6s ease;
+  }
+
+  #intro.ready {
+    cursor: pointer;
+  }
+
+  #intro img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  #intro #introBack {
+    inset: -40px;
+    width: calc(100% + 80px);
+    height: calc(100% + 80px);
+    object-fit: cover;
+    filter: blur(24px) brightness(.45);
+  }
+
+  #intro.out {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  #introHint {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 4vh;
+    text-align: center;
+    font-size: 14px;
+    letter-spacing: 1px;
+    color: rgba(244, 234, 210, .75);
+    text-shadow: 0 1px 6px rgba(0, 0, 0, .8);
+    opacity: 0;
+  }
+
+  #intro.ready #introHint {
+    animation: hintIn .6s ease .8s forwards;
+  }
+
+  @keyframes hintIn {
+    to { opacity: 1; }
+  }
+
   @keyframes fadeIn {
     from { opacity: 0; }
   }
@@ -1058,6 +1205,42 @@
   <div id="tip" hidden><span data-key="interact">E</span>: open door</div>
 </div>
 
+<div id="loading" hidden>
+  <div id="loadBack"></div>
+  <div id="loadArt"></div>
+  <div id="loadShade"></div>
+  <div id="loadFoot">
+    <div id="loadTitle"></div>
+    <div id="loadRow"><span id="loadRoom"></span><span id="loadPct">0%</span></div>
+    <div id="loadBar"><div id="loadFill"></div></div>
+  </div>
+</div>
+
+<div id="intro">
+  <img id="introBack" src="media/intro.gif" alt="">
+  <img id="introImg" src="media/intro.gif" alt="SporeBound">
+  <div id="introHint">Click or press any key</div>
+</div>
+<script>
+  (function () {
+    var el = document.getElementById('intro');
+    var q = new URLSearchParams(location.search);
+    if (q.get('intro') === '0' || q.get('lobby') || navigator.webdriver) {
+      el.remove();
+      return;
+    }
+    var img = document.getElementById('introImg');
+    var shown = function () {
+      window.introShownAt = window.introShownAt || performance.now();
+    };
+    if (img.complete && img.naturalWidth) {
+      shown();
+    } else {
+      img.addEventListener('load', shown);
+    }
+  })();
+</script>
+
 <div id="party" hidden></div>
 <div id="travelPrompt" hidden>
   <span id="travelText"></span>
@@ -1414,6 +1597,8 @@
 <script src="js/life.js"></script>
 <script src="js/party-board.js"></script>
 <script src="js/mobile.js"></script>
+<script src="js/loading.js"></script>
+<script src="js/intro.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>
