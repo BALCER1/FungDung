@@ -48,7 +48,7 @@ const PartyBoard = {
         this.refresh();
     },
 
-    // Who is in the party, in roster order (which is also the colour order, as in Coop).
+    // Who is in the party, in roster order, each in their party colour (Coop.colorOf).
     entries() {
         if (!Coop.running) {
             return [{ id: 'local', name: DB.name || 'You', host: true, me: true, color: Coop.COLORS[0], p: Players.local }];
@@ -60,7 +60,7 @@ const PartyBoard = {
                 name: r.name,
                 host: r.host,
                 me,
-                color: Coop.COLORS[i % Coop.COLORS.length],
+                color: Coop.colorOf(r.id),
                 p: me ? Players.local : Players.get(r.id)
             };
         });

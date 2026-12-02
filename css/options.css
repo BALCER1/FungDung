@@ -1,0 +1,275 @@
+/* Settings screen: header, category sidebar (a row of tabs on narrow windows) and scrolling pages. */
+
+/* Opened from the pause menu the run stays visible behind it, dimmed (and blurred above Low). */
+html.in-run #optionsMenu {
+    background: var(--dim);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+}
+
+html.in-run.q-low #optionsMenu {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+#optionsMenu .optWrap {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    width: min(62rem, 96vw);
+    height: min(42rem, calc(100vh - 2rem));
+    max-height: none;
+    padding: 0;
+    overflow: hidden;
+}
+
+.optHead {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding: .9rem 1.2rem;
+    border-bottom: 1px solid var(--line);
+}
+
+.optHead h1 {
+    flex: 1;
+    margin: 0;
+    font-size: 1.6rem;
+}
+
+.optHead .resetAsk {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    font-size: .85rem;
+    color: var(--coral);
+}
+
+.optBody {
+    display: grid;
+    grid-template-columns: 12.5rem minmax(0, 1fr);
+    min-height: 0;
+}
+
+/* Sidebar of categories. */
+#optionsMenu .tabs {
+    display: flex;
+    flex-direction: column;
+    gap: .25rem;
+    padding: .9rem .7rem;
+    border-right: 1px solid var(--line);
+    background: linear-gradient(180deg, transparent, var(--glow-lav) 300%);
+}
+
+#optionsMenu .tabs button {
+    width: 100%;
+    padding: .6rem .8rem;
+    font-size: .85rem;
+    letter-spacing: .1em;
+    color: var(--muted);
+    background: transparent;
+    border: 1px solid transparent;
+    border-left: 3px solid transparent;
+    box-shadow: none;
+}
+
+#optionsMenu .tabs button:hover:not(:disabled) {
+    color: var(--text);
+    background: var(--slab);
+    border-color: var(--line);
+    border-left-color: var(--line-2);
+    box-shadow: none;
+    transform: none;
+}
+
+#optionsMenu .tabs button.active {
+    color: var(--text);
+    background: var(--slab);
+    border-color: var(--line);
+    border-left-color: var(--accent);
+    box-shadow: 0 0 .9rem var(--glow);
+}
+
+#optionsMenu .tabs button:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+.optPages {
+    min-height: 0;
+    padding: .6rem 1.4rem 1.2rem;
+    overflow-y: auto;
+}
+
+#optionsMenu .tab {
+    max-width: 40rem;
+    animation: pageIn .18s ease-out both;
+}
+
+@keyframes pageIn {
+    from {
+        opacity: 0;
+        transform: translateX(.4rem);
+    }
+}
+
+#optionsMenu .tab > h2 {
+    margin: 1.1rem 0 .2rem;
+    padding-bottom: .35rem;
+    border-bottom: 1px solid var(--line);
+}
+
+#optionsMenu .tab > h2:first-child {
+    margin-top: .6rem;
+}
+
+#optionsMenu .row {
+    min-height: 2.1rem;
+    border-bottom: 1px dashed var(--line);
+}
+
+#optionsMenu .row:last-of-type {
+    border-bottom: none;
+}
+
+#optionsMenu p {
+    font-size: .82rem;
+    line-height: 1.5;
+}
+
+/* Key binds (js/keys.js builds the rows). */
+.bindHead {
+    margin: 1rem 0 .1rem;
+    font-family: var(--font-head);
+    font-size: .75rem;
+    font-weight: 600;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+#optionsMenu .row.bind {
+    min-height: 0;
+    padding: .2rem 0;
+    font-size: .9rem;
+}
+
+.row.bind .unbound {
+    color: var(--coral);
+}
+
+.screen button.key {
+    width: 6.2rem;
+    padding: .35rem .4rem;
+    font: 500 .8rem/1.2 var(--font-body);
+    letter-spacing: 0;
+    text-transform: none;
+    text-align: center;
+    color: var(--text);
+    background: var(--input);
+    border: 1px solid var(--line-2);
+    border-radius: var(--radius-sm);
+    box-shadow: 0 .1rem 0 var(--slab-edge);
+}
+
+.screen button.key:hover:not(:disabled) {
+    background: var(--input);
+    border-color: var(--accent);
+}
+
+.screen button.key.empty {
+    color: var(--faint);
+}
+
+.screen button.key.wait {
+    color: var(--accent);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--glow);
+}
+
+.screen button.key.swatchBtn {
+    width: 7.5rem;
+    text-align: left;
+}
+
+#bindMsg {
+    min-height: 1.1rem;
+}
+
+/* Crosshair preview: a small fake scene with the crosshair on it. */
+.crossRow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 9.5rem;
+    gap: 1rem;
+    align-items: start;
+}
+
+#crossPreview {
+    position: relative;
+    height: 9.5rem;
+    margin: .5rem 0 0;
+    overflow: hidden;
+    border: 1px solid var(--line-2);
+    border-radius: 3px;
+    background:
+        linear-gradient(180deg, transparent 55%, rgba(0, 0, 0, .35) 55%),
+        radial-gradient(circle at 30% 30%, #6f8a7f, transparent 60%),
+        linear-gradient(135deg, #4a5a68, #8b9a8a 45%, #c9c0a6 46%, #a7a08a);
+}
+
+#crossPreview .crossMark {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    line-height: 0;
+    transform: translate(-50%, -50%);
+}
+
+#crossPreview figcaption {
+    position: absolute;
+    left: .4rem;
+    bottom: .3rem;
+    font-size: .7rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, .7);
+}
+
+/* Narrow windows: the sidebar becomes a row of tabs on top. */
+@media (max-width: 760px) {
+    .optBody {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    #optionsMenu .tabs {
+        flex-direction: row;
+        overflow-x: auto;
+        padding: .5rem;
+        border-right: none;
+        border-bottom: 1px solid var(--line);
+    }
+
+    #optionsMenu .tabs button {
+        width: auto;
+        flex: none;
+        padding: .45rem .7rem;
+        border-left-width: 1px;
+        border-bottom: 2px solid transparent;
+    }
+
+    #optionsMenu .tabs button.active {
+        border-left-color: var(--line);
+        border-bottom-color: var(--accent);
+    }
+
+    .crossRow {
+        grid-template-columns: 1fr;
+    }
+
+    .optHead {
+        flex-wrap: wrap;
+    }
+}
+
+html.reduce-motion #optionsMenu .tab {
+    animation: none;
+}

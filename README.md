@@ -1,16 +1,16 @@
-# FungDung
+# SporeBound
 
 **a fungi dungeon roguelite** — first person shooter where you fight through a branching dungeon with guns grown out of mushrooms
 
 ## About
 
-FungDung runs straight in the browser. You start a run, pick your path through a randomly generated map of rooms and then walk into each one in first person. Get through 12 stages and beat the boss and thats a run.
+SporeBound runs straight in the browser. You start a run, pick your path through a randomly generated map of rooms and then walk into each one in first person. Get through 12 stages and beat the boss and thats a run.
 
 Built with plain JavaScript and three.js, no frameworks or build step.
 
 ## Inspiration
 
-- **[Castanzakannon](https://github.com/BALCER1/Castanzakannon)** — a top down roguelike I made last year with Niall Concannon and Giuseppe Castagna. FungDung is me taking that kind of game into 3D
+- **[Castanzakannon](https://github.com/BALCER1/Castanzakannon)** — a top down roguelike I made last year with Niall Concannon and Giuseppe Castagna. SporeBound is me taking that kind of game into 3D
 - **Slay the Spire** — the branching run map where you choose your route through combat, elite, shop and rest rooms
 - **Risk of Rain 2** — fast movement and weapons with a primary and alt fire that play completely differently
 - **mushroom themed games** — the glowy bioluminescent spore look that the whole game is based around
@@ -51,17 +51,19 @@ Each gun is modelled and animated fully in code and shows its ammo on the gun it
 
 ## Running it
 
+Play it at **https://balcer1.github.io/SporeBound/**, or run it locally:
+
 ```
-git clone https://github.com/BALCER1/Final-Proj-WIP.git
+git clone https://github.com/BALCER1/SporeBound.git
 ```
 
 Open `index.html` in a browser and hit Singleplayer. You need internet the first time since three.js loads from a CDN. If the mouse wont lock open it in its own tab.
 
 ## Current state
 
-**Working:** movement, full run loop from menu to boss, random map, all 4 weapons, settings (render scale, FOV, dark mode, fullscreen), player health and death, Shellcap and Capling enemies in combat and elite rooms, the rare Hoardmane (more common deeper in the run)
+**Working:** movement, full run loop from menu to boss, random map, all 4 weapons, settings (video, gameplay, key binds, interface with UI scale, reduced motion and crosshair, audio), light and dark menus, menu sounds, co-op lobbies, player health and death, Shellcap and Capling enemies in combat and elite rooms, the rare Hoardmane (more common deeper in the run)
 
-**Still to do:** more enemy types (swarmers, bloaters), real rooms, items, healing, shop/events, sound, the boss
+**Still to do:** more enemy types (swarmers, bloaters), real rooms, items, healing, shop/events, gameplay sound and music, the boss
 
 ## Author
 

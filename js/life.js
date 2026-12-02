@@ -15,16 +15,16 @@ const Life = {
     init() {
         const hud = document.getElementById('hud');
         const center = document.createElement('div');
-        center.style.cssText = 'position:fixed;left:50%;top:63%;transform:translateX(-50%);min-width:240px;text-align:center;color:#fff;' +
-            'font:600 14px system-ui,sans-serif;text-shadow:0 1px 3px #000a';
-        center.innerHTML = '<div data-t></div><div data-w style="height:6px;margin-top:6px;background:#0007;border:1px solid #fff4;border-radius:3px;overflow:hidden">' +
-            '<i data-b style="display:block;height:100%;width:0;background:#69db7c"></i></div>';
+        center.style.cssText = 'position:fixed;left:50%;top:63%;transform:translateX(-50%);min-width:15rem;text-align:center;color:var(--hud-text);' +
+            'font:600 .875rem var(--hud-font);letter-spacing:.03em;text-shadow:var(--hud-shadow)';
+        center.innerHTML = '<div data-t></div><div data-w style="height:6px;margin-top:6px;background:rgba(10,13,20,.6);border:1px solid var(--hud-line);border-radius:3px;overflow:hidden">' +
+            '<i data-b style="display:block;height:100%;width:0;background:var(--hud-ok)"></i></div>';
         hud.appendChild(center);
 
         const banner = document.createElement('div');
-        banner.style.cssText = 'position:fixed;left:50%;bottom:22px;transform:translateX(-50%);padding:8px 18px;text-align:center;color:#fff;' +
-            'font:600 13px system-ui,sans-serif;background:rgba(0,0,0,.6);border-radius:6px;white-space:nowrap';
-        banner.innerHTML = '<div data-h style="font-size:18px;letter-spacing:.04em"></div><div data-s style="opacity:.8;margin-top:2px"></div>';
+        banner.style.cssText = 'position:fixed;left:50%;bottom:22px;transform:translateX(-50%);padding:8px 18px;text-align:center;color:var(--hud-text);' +
+            'font:600 .8125rem var(--font-body);background:var(--hud-panel);box-shadow:inset 0 0 0 1px var(--hud-line);border-radius:6px;white-space:nowrap';
+        banner.innerHTML = '<div data-h style="font:700 1.125rem var(--hud-font);letter-spacing:.04em"></div><div data-s style="opacity:.8;margin-top:2px"></div>';
         hud.appendChild(banner);
 
         this.el = {

@@ -38,6 +38,7 @@ const Net = {
         too_many_attempts: 'Too many wrong passwords. Wait a few minutes and try again.',
         version: 'The host is running a different version of the game. Both of you should reload the page.',
         host_left: 'The host left, so the lobby closed.',
+        kicked: 'The host removed you from the lobby.',
         lost: 'Lost connection to the host.'
     },
     REJECT: { version: 'version', started: 'lobby_started', full: 'lobby_full', password: 'wrong_password' },
@@ -322,7 +323,7 @@ const Net = {
         this.role = 'host';
         this.lobby = lobby;
         this.started = false;
-        this.roster = [{ id: this.id, name: DB.name || 'Host', host: true }];
+        this.roster = [{ id: this.id, name: DB.name || 'Host', host: true, ready: false, c: 0 }];
         this.every(CONFIG.lobby.heartbeat, () => this.beat());
         this.every(CONFIG.lobby.pingEvery, () => this.ping());
         this.rosterChanged();
@@ -386,7 +387,7 @@ const Net = {
             g.ok = true;
             g.name = DB.cleanName(msg.name).slice(0, 16) || 'Player';
             this.guests.set(g.id, g);
-            this.roster.push({ id: g.id, name: g.name, host: false });
+            this.roster.push({ id: g.id, name: g.name, host: false, ready: false, c: this.freeColor() });
             this.post(g.conn, { t: 'welcome', id: g.id, lobby: { id: this.lobby.id, name: this.lobby.name }, roster: this.roster });
             this.rosterChanged();
             return;
@@ -399,6 +400,15 @@ const Net = {
             if (typeof msg.s === 'number') {
                 const ms = Math.max(0, performance.now() - msg.s);
                 g.rtt = g.rtt < 0 ? ms : g.rtt * 0.7 + ms * 0.3;
+            }
+            return;
+        }
+        // A guest readying up or down in the lobby. Only its own roster entry, only before the run.
+        if (msg.t === 'ready') {
+            const r = this.roster.find(p => p.id === g.id);
+            if (r && !this.started && r.ready !== !!msg.r) {
+                r.ready = !!msg.r;
+                this.rosterChanged();
             }
             return;
         }
@@ -674,8 +684,59 @@ const Net = {
         }
     },
 
+    // A player's colour (index into Coop.COLORS) is picked once, when they join: the lowest one
+    // nobody is using. It never changes, so nobody changes colour when someone else leaves.
+    freeColor() {
+        const used = new Set(this.roster.map(p => p.c));
+        for (let i = 0; i < CONFIG.maxPlayers; i++) {
+            if (!used.has(i)) {
+                return i;
+            }
+        }
+        return this.roster.length;
+    },
+
+    // Ready in the lobby. The host owns every player's flag in the roster; a guest asks with `ready`.
+    setReady(on) {
+        if (this.isHost) {
+            const me = this.roster.find(p => p.id === this.id);
+            if (me && !this.started && me.ready !== !!on) {
+                me.ready = !!on;
+                this.rosterChanged();
+            }
+        } else if (this.isGuest) {
+            this.send({ t: 'ready', r: !!on });
+        }
+    },
+
+    isReady(id) {
+        const p = this.roster.find(r => r.id === id);
+        return !!(p && p.ready);
+    },
+
+    allReady() {
+        return this.roster.length > 0 && this.roster.every(p => p.ready);
+    },
+
+    // Host only: removes a guest from the lobby. The guest is told why (`closed`, `kicked`) and the
+    // connection is closed a moment later, so the message gets there first.
+    kick(id) {
+        const g = this.isHost && !this.started ? this.guests.get(id) : null;
+        if (!g) {
+            return;
+        }
+        this.post(g.conn, { t: 'closed', why: 'kicked' });
+        this.guests.delete(id);
+        this.roster = this.roster.filter(p => p.id !== id);
+        if (this.onLeft) {
+            this.onLeft(id);
+        }
+        this.rosterChanged();
+        setTimeout(() => this.hangUp(g.conn), 400);
+    },
+
     start() {
-        if (!this.isHost) {
+        if (!this.isHost || !this.allReady()) {
             return null;
         }
         const seed = Rng.fresh();

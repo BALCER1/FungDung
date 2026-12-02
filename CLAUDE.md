@@ -1,7 +1,8 @@
-# FungDung
+# SporeBound
 
 First-person roguelite in plain JavaScript + three.js r128 (global `THREE`). No build step.
-Hosted on GitHub Pages at https://balcer1.github.io/FungDung/. Supabase is used for accounts,
+Repo: https://github.com/BALCER1/SporeBound. Hosted on GitHub Pages at
+https://balcer1.github.io/SporeBound/. Supabase is used for accounts,
 saves and the lobby list. Co-op is host-based over PeerJS (WebRTC).
 
 ## Project rules (always follow)
@@ -45,9 +46,9 @@ saves and the lobby list. Co-op is host-based over PeerJS (WebRTC).
 - Entry point is `Proj.html` (`index.html` only redirects to it). Open with VS Code Live Server
   or any static server. There is no package.json, test suite or linter.
 - Syntax check a file with `node --check js/<file>.js`. Everything else is tested by playing.
-- Dev mode (Settings > Developer) shows enemy AI state, paths and pack memory. Backtick toggles
+- Dev mode (Settings > Dev) shows enemy AI state, paths and pack memory. Backtick toggles
   the overlay.
-- God mode (Settings > Developer, needs dev mode): `Settings.god()`. Per browser, so only the
+- God mode (Settings > Dev, needs dev mode): `Settings.god()`. Per browser, so only the
   player who ticked it. `Players.hurt` skips players with `god` (state bit 256 for remote players),
   own shots deal `CONFIG.god.damage`, and the host lets a god guest's shots past its damage clamp.
 
@@ -59,11 +60,15 @@ All files are classic scripts loaded in order by `Proj.html`. They share one glo
 |---|---|
 | `js/db.js` | `DB`: Supabase client, guest sign-in, account upgrade, login, profile name. Sets `DB.status` to `online` or `offline` |
 | `js/profile.js` | `Profile`: Profile screen and the player name on the main menu |
-| `js/config.js` | `CONFIG` (tunables), `DETAIL` (graphics levels and the `presets` behind Settings > Graphics quality), `BOOT` |
+| `js/config.js` | `CONFIG` (tunables), `DETAIL` (graphics levels and the `presets` behind Settings > Video > Graphics quality), `BOOT` (saved settings read before the renderer exists) |
 | `js/rng.js` | `Rng`: seeded random streams. `Rng.w()` for world generation, `Rng.ai()` for enemy decisions |
 | `js/engine.js` | `scene`, `camera`, `renderer`, `Input`, `Player`, `RoomBuilder`, `colTop`, `snapDown` |
 | `js/batch.js` | `MeshBatch`: merges a model into few draw calls, one per material (guns, hands and enemies, every detail level). Opt-in `colors` also merges vertex-coloured meshes (Capling) |
-| `js/settings.js`, `js/perf.js` | Settings screen, FPS counter (`Perf`: Off / Basic one line / Detailed monitor with graph; colour white, black or inverted; position. `Arsenal.render` calls `Perf.pass()` after each render pass for draw calls and triangles. A counter in a top corner sets `--perf-l` / `--perf-r`, which push the stage label, party list and dev panel down) |
+| `css/*.css` | All page styles, linked from `Proj.html` in this order: `base.css` (palette variables for both themes, fonts, screens, buttons, panels, form controls, cursors, transitions, reduced motion), `menu.css` (main menu, quit, loading screen, intro), `options.css`, `lobby.css` (multiplayer, host, join, lobby, profile), `map.css`, `screens.css` (pause, run complete, death, run stats), `hud.css` (HUD, FPS counter, party board, `--hud-*` and `--dmg-*` variables). See "Menus, settings and audio" |
+| `js/keys.js` | `Keys`: rebindable controls (saved as `sporebound.keys`), key-bind list on the Controls page, `Keys.resetDefaults(msg)` |
+| `js/sfx.js` | `Sfx`: synthesized interface sounds (Web Audio). Not `Audio`, which is the browser's own constructor |
+| `js/crosshair.js` | `Crosshair`: builds the `#cross` SVG and the options preview from the crosshair settings |
+| `js/settings.js`, `js/perf.js` | Settings screen (`Settings`, saved as `sporebound.settings`; pages and fields under "Menus, settings and audio"), FPS counter (`Perf`: Off / Basic one line / Detailed monitor with graph; colour white, black or inverted; position. `Arsenal.render` calls `Perf.pass()` after each render pass for draw calls and triangles. A counter in a top corner sets `--perf-l` / `--perf-r`, which push the stage label, party list and dev panel down) |
 | `js/rooms/room-kit.js` | `Rooms` registry, `Door`, `RoomKit` (procedural room pieces) |
 | `js/rooms/*.js` | One `Rooms.register(type, { build(b, node) })` per room type |
 | `js/weapons/weapon-kit.js` | `WeaponKit`, `WeaponBuilder`, `SporeFX`, `SporeProjectiles`, `Weapon`, `WeaponView`, `ScopeOverlay`, `Weapons` registry |
@@ -73,21 +78,24 @@ All files are classic scripts loaded in order by `Proj.html`. They share one glo
 | `js/weapons/arsenal.js` | `Arsenal`: local player's weapons, input, HUD, two-pass render |
 | `js/vitals.js` | `Vitals`: local player HP, damage flash, hit direction marks |
 | `js/players.js` | `Players`: list of player records (local one mirrors `Player`/`Vitals`/`Arsenal`), `Players.hurt` (the one damage function) |
-| `js/damage-numbers.js` | `DamageNumbers`: floating damage numbers for the local player's own hits (Settings > Display) |
+| `js/damage-numbers.js` | `DamageNumbers`: floating damage numbers for the local player's own hits (Settings > Gameplay) |
 | `js/enemies/nav.js` | `NavGrid`: grid, A*, flow fields, line of sight |
 | `js/enemies/enemy-kit.js` | `Memory`, `Enemy`, `Pack`, `HiveMind`, `Enemies`, `CommFX`, `EnemyShots` (enemy projectiles), `Hazards` (lingering area effects), `DevView` |
 | `js/enemies/shellcap.js` | `ShellcapKit`, `Shellcap` (model, damage, animation), `ShellcapMind` (AI) |
 | `js/enemies/capling.js` | `CaplingKit` (geometry, helmet styles, mycelium), `Capling` (armoured fungal colony worker minion), `CaplingMind` (one shared colony brain) |
 | `js/enemies/hoardmane.js` | `HoardmaneKit` (body, mane, trash pile, items), `Hoardmane` (rare hoarding brute, mini-boss), `HoardmaneMind` (its own brain: predictive aim, positioning, fleeing, digs items out of its pile), its `EnemyShots` / `Hazards` kinds, `HOARDMANE_DEF` |
-| `js/map.js` | `RunMap` (run graph), `MapView` (2D map screen) |
+| `js/map.js` | `RunMap` (run graph), `MapView` (2D map screen: `themes` per light/dark, `nodeColors` per room type, `ICONS` drawn with `Path2D` on nodes and as SVG in the legend) |
 | `js/net.js` | `Net`: PeerJS connection, host and guest roles, roster, lobby heartbeat, message handlers |
-| `js/lobby.js` | `Lobby`: Multiplayer, Host, Join and Lobby screens, invite links |
+| `js/lobby.js` | `Lobby`: Multiplayer, Host, Join and Lobby screens (Ready, Start, Kick), invite links |
+| `js/lobby-stage.js` | `LobbyStage`: the 3D waiting room behind the Lobby screen (podiums, player `Avatar`s, name plates). See "Lobby waiting room". Tunables in `CONFIG.lobbyStage` |
 | `js/coop.js` | `Avatar` (remote player blob with gun and hands), `Coop`: player state sync, room travel, party indicator |
 | `js/life.js` | `Life`: downed, bleed-out, spectator camera, hold-E revive, shop vending machine respawn |
 | `js/party-board.js` | `PartyBoard`: party screen held open with the `party` key (Tab) while playing: static blob picture per player colour, name, status, weapon, health, ping bars and route from `Net.links`. Tunables in `CONFIG.party` |
 | `js/mobile.js` | `Mobile`: temporary touch controls (move stick, drag to look, buttons). On for coarse-pointer touch devices, `?touch=1` / `?touch=0` force it. Buttons press actions through `Keys.setVirtual`; the stick feeds `Player.update` through `Mobile.axis()`; `Game.lock` skips pointer lock. Tunables in `CONFIG.touch` |
 | `js/loading.js` | `Loading`: loading screen on every room entry (see "Loading screen and intro"). Pictures in `media/loading/`. Tunables in `CONFIG.loading` |
-| `js/intro.js` | `Intro`: SporeBound title card (`media/intro.gif`) over the main menu when the page opens. Tunables in `CONFIG.intro` |
+| `js/intro.js` | `Intro`: SporeBound title card (HTML and CSS, no image) over the main menu when the page opens. Tunables in `CONFIG.intro` |
+| `js/run-stats.js` | `RunStats`: run time, rooms cleared, the local player's kills and the seed on the death and run complete screens |
+| `js/menus.js` | `Menus`: interface sounds for buttons and screen changes, `html.in-run` for options over a run |
 | `js/game.js` | `Game`: states, screens, room lifecycle, main loop |
 
 ## Things that bite
@@ -159,7 +167,7 @@ All files are classic scripts loaded in order by `Proj.html`. They share one glo
   about 9-12k triangles at High.
 - Teammates' guns are cached per `Avatar` (`weapons` map; `stow` and `dropWeapons`). Settings
   changes call `Coop.rebuildWeapons`, which drops the cache.
-- Settings > Graphics quality picks one of `DETAIL.presets` (high, medium, low), which sets gun
+- Settings > Video > Graphics quality picks one of `DETAIL.presets` (high, medium, low), which sets gun
   and enemy detail, lighting, particles, death effects, antialiasing, the pixel ratio cap and
   teammates' gun detail (`DETAIL.remoteGuns`). Render scale multiplies on top.
 - `renderer` is a `let`: an antialiasing change calls `rebuildRenderer` (engine.js), which swaps
@@ -198,8 +206,8 @@ All files are classic scripts loaded in order by `Proj.html`. They share one glo
 
 ## Networking and lobbies
 
-- Libraries: PeerJS 1.5.5 (global `Peer`) and qrcode-generator 2.0.4 (global `qrcode`), both pinned
-  in `Proj.html`. PeerJS uses its public signalling server.
+- Library: PeerJS 1.5.5 (global `Peer`), pinned in `Proj.html` (the QR-code library was removed with
+  the lobby QR code). PeerJS uses its public signalling server.
 - Relay: `Net.relay()` gets short-lived Cloudflare TURN credentials from the Supabase Edge Function
   `supabase/functions/turn/index.ts` (secrets `CF_TURN_KEY_ID`, `CF_TURN_API_TOKEN` live only in
   Supabase) and `Net.openPeer` passes them to PeerJS. WebRTC still prefers a direct route; the
@@ -207,11 +215,16 @@ All files are classic scripts loaded in order by `Proj.html`. They share one glo
   separate VLANs) work. If the function is missing or fails, PeerJS's default servers are used.
   Settings are in `CONFIG.relay`. The user deploys the function by pasting it in the dashboard.
 - `Net.role` is `null`, `'host'` or `'guest'`. A player's id is their PeerJS id. `Net.roster` is
-  `[{ id, name, host }]`, owned by the host and broadcast on every change.
+  `[{ id, name, host, ready, c }]`, owned by the host and broadcast on every change. `c` is the
+  player's colour (index into `Coop.COLORS`), the lowest free one when they joined (`Net.freeColor`),
+  so nobody changes colour when someone leaves. Use `Coop.colorOf(id)` for a player's colour
+  (avatars, the party screen, the lobby).
 - Messages are JSON objects `{ t: type, ... }` on one reliable connection per guest. Register a
   handler with `Net.on(type, (msg, fromId) => ...)`. `fromId` is null on guests (it came from the
   host). Send with `Net.send` (guest to host), `Net.broadcast` and `Net.sendTo` (host).
-- Built-in types: `hello`, `welcome`, `reject`, `roster`, `ping`, `pong`, `bye`, `closed`, `start`.
+- Built-in types: `hello`, `welcome`, `reject`, `roster`, `ping`, `pong`, `bye`, `closed`, `start`,
+  `ready` (guest to host: `r` true/false, its own entry only, ignored after the start). `closed`
+  carries `why`, which is `kicked` when the host removed the guest (`Net.kick`).
   The host's `ping` (every `CONFIG.lobby.pingEvery` s) carries `s` (its clock) and `l`, the link
   table; guests echo `s` in `pong`, which gives the host each guest's round trip. `Net.links` is
   `{ guestId: [ping ms or -1, route, lagging] }` on every client; route (`Net.routeOf`, from the
@@ -603,8 +616,9 @@ spawning, hide, pile, rage, heal and swipe range in `CONFIG.hoardmane`.
   - `CONFIG.netVersion` was 11 for the hammer, 12 for the Capling, 13 for the spear's grapnel throw,
     14 for the Chanterelle revolvers' throw check (`def.validate`, so their `sh` carries `a` / `k`),
     15 for the Hoardmane (events `n`, `f`, `x`, `z`, the `slow` message, new intents); it is 16
-    for ping measurement (`ping` / `pong` fields for the party screen); it is 17 since loading
-    screens (state bit 1024).
+    for ping measurement (`ping` / `pong` fields for the party screen); it was 17 for loading
+    screens (state bit 1024); it is 18 since the lobby ready-up (`ready` in the roster, the `ready`
+    message, `closed` why `kicked`, the roster colour `c`).
 - Model: the head is a `head` group (squash) holding `fleshG` (core and veins, bulges), five
   pairs of shell plates hinged on the dorsal ridge (`rotation.z` opens them like wing cases,
   `rotation.x` lifts them), belly scutes, the striking face (-z), crown, mandibles, antennae and
@@ -714,8 +728,9 @@ rig's `stats.kick`. Throw numbers are in `throwT`.
   camera for one compile), and lets `Game.loop` draw `warmFrames` frames behind it. Then
   `Game.roomReady` does what the end of `enterRoom` used to (playing, or entering + lock).
 - The bar shows the real progress. There is no minimum time and it never waits for its picture
-  (that appears when it has downloaded), so a quick load lifts at once. The picture is shown whole
-  (`contain`) over a blurred copy of itself that fills the rest of the screen.
+  (that appears when it has downloaded), so a quick load lifts at once. The picture fills the
+  screen (`cover`: scaled to fill, edges cropped on a different aspect ratio, never distorted).
+  The blurred copy behind it (`#loadBack`) only shows while the picture fades in.
 - `'loading'` is not in `Game.liveStates`, so nothing in the room runs while it is up. Pointer
   lock events during loading do not change the state. `Game.unloadRoom` calls `Loading.cancel`.
 - Co-op: `Players.local.loading` goes out as state bit 1024 (`p.loading`, `p.loadT`). The host
@@ -723,11 +738,103 @@ rig's `stats.kick`. Throw numbers are in `throwT`.
   `CONFIG.loading.holdMax` s per load.
 - Pictures are a shuffled deck (`Math.random`, cosmetic); the next one is preloaded. Titles come
   from the file names (to add one, put it in `media/loading/` and its name in `Loading.STORY`).
-- Intro: `#intro` (with the gif) is in the page, so it shows while the scripts download; an inline
+- Intro: `#intro` is a title card in the page (the name, animated in by CSS in `css/menu.css`; `media/intro.gif` is no longer used), so it shows while the scripts download; an inline
   script after it leaves it out with `?intro=0`, invite links (`?lobby=`) and `navigator.webdriver`,
   and sets `window.introShownAt`. `Intro` keeps it `CONFIG.intro.time` s from then, but at least
   `settle` s after `Game.init` (so the main menu's own fade-in is over), then fades it straight into
   the menu. Any key, click or touch skips it once the game has loaded.
+
+## Menus, settings and audio
+
+- All screens are `.screen` elements in `Proj.html`, shown one at a time by `Game.setState`
+  (`hidden`). Every element id the game logic uses is unchanged by the redesign. The only inline
+  script in `<head>` is the theme script: it reads `sporebound.settings` and sets `html.dark`,
+  `--ui-scale` and `html.reduce-motion` before the first paint (no white flash).
+- Palette: CSS variables in `css/base.css`, `:root` (light: pale cream and grey, accents darkened)
+  and `html.dark` (soft blue-grey, pastel mint `--accent`, lavender `--lav`, cream `--cream`,
+  coral `--coral` for danger). Primary buttons fill with `--accent-fill` (a pale mint in light
+  mode, so fills stay pastel while `--accent` text stays readable). Glows are low-alpha. HUD colours are `--hud-*`, damage-number and hit-marker colours `--dmg-*`
+  (`css/hud.css`); `DamageNumbers.colors` holds `var(...)` strings, so JS-built HUD pieces follow
+  the variables. `MapView.themes` mirrors the palette for the canvas.
+- Fonts: Grenze (halfway between a plain serif and blackletter gothic) from Google Fonts (preconnect, `display=swap`) for the logo, headings, buttons and
+  HUD numbers (`--font-head`, `--hud-font`); body text is the system font (`--font-body`). Every
+  stack falls back to system fonts, so offline it still works. Google Fonts URLs cannot be pinned
+  to a version.
+- UI scale: `html { font-size: calc(16px * var(--ui-scale)) }` and all menu and HUD text and panel
+  sizes are in `rem`. HUD positions stay in px. The 3D canvas is not affected.
+- Buttons are slabs with rounded corners (`--radius`, `--radius-sm` for key-bind slots): `::before` is the hover sweep, `:active` pushes down,
+  `:focus-visible` has an accent outline. Variants: `.primary`, `.danger`, `.ghost`, `.mini`,
+  `.key`. A button's `data-sfx` picks its click sound (`none` when the screen change plays one).
+- Transitions: `.screen` has a 0.2 s CSS entrance animation each time it is shown. Nothing waits
+  for it. `html.reduce-motion` turns off every animation inside `.screen` and the hover sweep.
+- Menu screens have a plain background (`--bg`). There is no animated background, fog, film
+  grain or scanlines: they were tried and removed.
+- Main menu: a column on the left (`.menuCol`) on the solid `--bg` (no gradient) with the logo,
+  the button stack and the player line. Over 1600 x 860 it is zoomed 1.2.
+- Death and run complete are one centred `.endBox` panel each (title, line, stats, seed, button);
+  death sits on `--dead-bg` and appears with no animation, run complete on `--bg`.
+- Cursors: SVG data URIs in `--cur`, `--cur-hand`, `--cur-grab`, `--cur-grabbing`. The map
+  canvas sets `style.cursor = 'var(--cur-grab)'` etc. from JS.
+- Pause (and options opened from it, `html.in-run`): dim plus `backdrop-filter: blur`, skipped at
+  Graphics quality Low (`html.q-low`, set by `Settings.apply`) because co-op keeps drawing.
+- Settings pages (`data-tab`): `video` (render scale, FOV, quality, resolution, window mode, dark
+  mode), `gameplay` (sensitivity, hit markers, damage numbers), `controls` (key binds),
+  `interface` (UI scale, reduced motion, crosshair), `audio` (volumes), `developer` (label "Dev":
+  dev mode, god mode, seed, FPS counter). Under 760 px wide the sidebar becomes a row of tabs.
+  "Reset all settings" (header, two-step confirm) restores `Settings.defaults` and the key binds.
+- `Settings.values` added for the redesign: `uiScale` (0.8-1.3), `reducedMotion` (null = follow
+  `prefers-reduced-motion`, else true/false), `crossStyle` (`dot`, `cross`, `gap`, `circle`),
+  `crossSize` (x the base size in `CONFIG.crosshair`), `crossColor`, `crossOpacity`,
+  `crossOutline`, `volMaster`, `volUi`, `volSfx`, `volMusic`. Only known keys are read back.
+  Storage keys are `sporebound.settings` and `sporebound.keys`; keys from before the rename are
+  not read (settings and binds reset once).
+- Sliders and checkboxes are tables in `Settings` (`ranges`: id, value, format; `toggles`). A new
+  slider needs its `<input>` and an `<output id="<id>Out">`, plus a row in `ranges`.
+- Audio (`js/sfx.js`): `Sfx.play(name)` for `hover`, `click`, `back`, `open`, `close`, `error`,
+  `join`, `leave`, `start`, `complete`, `death`. Soft and warm on purpose: low notes in D major
+  pentatonic, `mallet` (round note, faint overtone, low body) and `thump` (short pitch-drop) voices,
+  little noise. One bus (master x interface volume) -> low-pass (`CONFIG.sfx.warmth`) -> dry plus a
+  generated room reverb (`reverb`, `room`) -> soft compressor. The `AudioContext` is created on the
+  first pointer or key gesture and never before; with no Web Audio everything is a no-op. Effects
+  and music volumes are saved but nothing uses them yet. Tunables in `CONFIG.sfx`.
+- Sounds come from: `Menus` (hover and click on any `.screen` control, pause opening, run start
+  from the menu or lobby, death, run complete), `Lobby.say` / `Profile.say` (error messages),
+  `Lobby.showLobby` (roster grew or shrank, someone readied or un-readied), `Lobby.leave`, `MapView` (node hover and pick).
+- Join rows: LAN tag, padlock, name, host name and
+  player count from `list_lobbies`. There is no ping column: nothing measures the round trip to a
+  host before joining without a protocol change.
+- Run stats (`RunStats`): `Game.startRun` starts it, `Game.die` / `Game.finishRun` fill
+  `#deadStats` / `#endStats` and the seed line. Kills are the local player's own: `Enemies.dealt`
+  (local shots) and `Coop.hitReport` (a guest's kills reported back by the host).
+
+## Lobby waiting room
+
+- The Lobby screen (`#lobbyMenu`) is see-through. `LobbyStage` draws a small 3D stage on the game
+  canvas behind it, with its own scene, camera and two lights, in its own `requestAnimationFrame`
+  loop. `Menus.onState` calls `LobbyStage.show(state === 'lobby')`; leaving the screen stops the
+  loop and disposes the avatars, so a run never pays for it.
+- Four podiums in tiers, front first (`CONFIG.lobbyStage.podiums`: x, z, height). Podium 0 is
+  always the local player on their own screen; the others fill the next podiums in roster (join)
+  order. The back podium is tall so that player shows above the front one.
+- Each player is a real `Avatar` (coop.js) driven by a stand-in record from `Players.make`
+  (`weapon` = `LobbyStage.weaponOf`: `Weapons.order[c]`, so every player holds a different gun;
+  lobby look only, the run is unchanged), in their party colour (`Coop.colorOf`, the same as in a run), with
+  its 3D label removed. They stand three-quarters on (`turn`), sway, and hop when they ready up (not with reduced
+  motion).
+  The podium ring shows the player's colour when ready, grey when not.
+- Name plates are HTML in `#lobbyPlayers`, projected from 3D each frame: host crown, name, You,
+  Ready / Not ready, ping (`Net.links`, refreshed by `Lobby.tick`; the host shows Host) and, for
+  the host, Kick on other players (two clicks). The front player's plate hangs under the podium.
+- Ready: everyone, host included, has a Ready button (`Net.setReady`; guests send `ready`, the
+  host owns the flags in the roster). Start (host only) is disabled until `Net.allReady()`, and
+  `Net.start` and `Lobby.start` refuse otherwise. New and rejoining players start not ready.
+- Kick: `Net.kick(id)` sends `closed` (`why: 'kicked'`), drops the guest from the roster at once
+  and hangs up 0.4 s later; the guest lands on the main menu with "The host removed you from the
+  lobby". Ignored after the start.
+- The invite link is copied with "Copy invite link" (the link input is visually hidden). The
+  localhost note from `fixLocalInvite` is only shown with the copy.
+- Lights: the stage has its own lights, so lit materials compile a variant for it once; only one
+  scene draws at a time (lobby or run), so nothing re-checks every frame.
 
 ## Seeded randomness
 
@@ -739,7 +846,8 @@ rig's `stats.kick`. Throw numbers are in `throwT`.
 - Use `Rng.ai()` for enemy decisions. It runs on the host only and will not replay identically,
   because it depends on player input and frame timing.
 - Bullet spread (`WeaponKit.cone`) and all effects stay on `Math.random`.
-- Dev mode has a "Run seed" field (Settings > Developer). The seed shows next to the stage name.
+- Dev mode has a "Run seed" field (Settings > Dev). The seed shows next to the stage name (dev mode)
+  and on the death and run complete screens, with a copy button, as the number that field accepts.
 
 ## Supabase
 
@@ -748,6 +856,9 @@ rig's `stats.kick`. Throw numbers are in `throwT`.
   through `security definer` functions (`ensure_profile`, `set_display_name`).
 - Server functions signal expected failures with `raise exception '<token>'` (for example
   `name_taken`). `DB.explain` maps tokens and Supabase error codes to player-facing text.
+- `20261202120000_sporebound_lan_salt.sql` redefines `net_key_of` with the salt `sporebound-lan:`
+  (the two LAN migrations keep the old name's salt as history). Nothing in the client computes
+  these hashes.
 - Guests are Supabase anonymous users. Their identity exists only in the browser's stored session,
   so never sign in anonymously when a session read merely failed (that would orphan the guest).
 - To test database or account code without touching the real project, mock `*.supabase.co`

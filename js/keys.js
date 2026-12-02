@@ -2,7 +2,7 @@
 // `KeyboardEvent.code`, `Mouse<button>`, `WheelUp` or `WheelDown`. A code belongs to at most one
 // action. Handlers subscribe with `Keys.onPress` / `Keys.onRelease`; held state is `Keys.held`.
 const Keys = {
-    storeKey: 'fungdung.keys',
+    storeKey: 'sporebound.keys',
     groups: [
         ['Movement', [
             ['forward', 'Move forward', 'KeyW', 'ArrowUp'],
@@ -320,18 +320,20 @@ const Keys = {
                 this.el.rows[id] = { label, btns };
             }
         }
-        this.el.reset.addEventListener('click', () => {
-            this.stopWaiting();
-            for (const id in this.defaults) {
-                this.binds[id] = this.defaults[id].slice();
-            }
-            this.changed('Controls reset to defaults.');
-        });
+        this.el.reset.addEventListener('click', () => this.resetDefaults('Controls reset to defaults.'));
         // Leaving the Controls tab or the Settings screen cancels a pending rebind.
         document.querySelectorAll('#optionsMenu .tabs button, #optionsBackBtn').forEach(b => {
             b.addEventListener('click', () => this.stopWaiting());
         });
         this.refresh();
+    },
+
+    resetDefaults(msg) {
+        this.stopWaiting();
+        for (const id in this.defaults) {
+            this.binds[id] = this.defaults[id].slice();
+        }
+        this.changed(msg);
     },
 
     startWaiting(id, slot) {

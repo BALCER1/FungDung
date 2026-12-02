@@ -114,9 +114,33 @@ const RunMap = {
 
 const MapView = {
     R: 24,
+    // Canvas colours per theme, matching the menu palette (css/base.css).
     themes: {
-        light: { bg: '#f4f1ee', label: '#999', path: '#222', option: '#444', edge: '#aaa', faint: '#ddd8d3', outline: '#333', current: '#222', ring: '#e0a800', hover: '#222', name: '#333' },
-        dark: { bg: '#15171c', label: '#666', path: '#fff', option: '#ddd', edge: '#555', faint: '#2c2f36', outline: '#000', current: '#fff', ring: '#ffd84d', hover: '#fff', name: '#ddd' }
+        light: { bg: '#ece8de', label: '#9a9fab', path: '#262c3a', option: '#7d71b0', edge: '#a9a79f', faint: '#d9d5cb', outline: '#3a4152', current: '#262c3a', ring: '#4a8a7a', hover: '#8d7444', name: '#262c3a', ink: '#1b2030' },
+        dark: { bg: '#161a23', label: '#5f687a', path: '#e6eaf1', option: '#c9c1e2', edge: '#4a5366', faint: '#252b38', outline: '#0e1118', current: '#e6eaf1', ring: '#afd5c8', hover: '#ece2cd', name: '#e6eaf1', ink: '#1b2030' }
+    },
+    // Map node colour per room type (pastel, readable on both themes). The room's own `color` is
+    // still what its 3D room is built with.
+    nodeColors: {
+        start: '#e6e9ee', combat: '#e9b1a8', elite: '#ecc9a4', event: '#cbc3e3', shop: '#b0d7c9',
+        treasure: '#ece0b0', rest: '#b6cfe6', boss: '#dc9ba8', cellar: '#cdbba6'
+    },
+    // Room type icons on a 24 x 24 grid centred on 12, 12: [SVG path data, 'f' fill (even-odd) or
+    // 's' stroke]. Drawn on the canvas with Path2D and in the legend as inline SVG.
+    ICONS: {
+        start: [['M7 21V3.5', 's'], ['M7 4h10.5l-2.6 3.6 2.6 3.6H7z', 'f']],
+        combat: [['M4.5 4.5L15 15', 's'], ['M13 17.5l4.5-4.5', 's'], ['M16.5 16.5l3 3', 's'],
+            ['M19.5 4.5L9 15', 's'], ['M6.5 13l4.5 4.5', 's'], ['M7.5 16.5l-3 3', 's']],
+        elite: [['M7 11.5a5 5 0 0 1 10 0v3l-1.5 1.2V18.5h-7v-2.8L7 14.5z' +
+            'M9 11.6a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0-2.7 0zM12.3 11.6a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0-2.7 0z', 'f'],
+        ['M7.4 9.2C5 8.4 3.9 6.2 4.4 3.6c.9 2 2.2 3 4.3 3.4z', 'f'], ['M16.6 9.2c2.4-.8 3.5-3 3-5.6-.9 2-2.2 3-4.3 3.4z', 'f']],
+        event: [['M9 9a3 3 0 1 1 4.3 2.7c-.9.4-1.3 1.1-1.3 2v.8', 's'], ['M10.7 18.2a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0z', 'f']],
+        shop: [['M8.5 9h7c2.6 2.4 4.5 4.8 4.5 7.3 0 2.7-1.9 4.2-4.6 4.2H8.6C5.9 20.5 4 19 4 16.3 4 13.8 5.9 11.4 8.5 9z' +
+            'M11 12.5h2.6v1.4H11zM10.4 15h3.2v1.4h-3.2zM11 17.5h2.6v1.4H11z', 'f'], ['M9.3 8.5L7.8 4.5h8.4l-1.5 4', 's']],
+        treasure: [['M4 11V9.2A4.2 4.2 0 0 1 8.2 5h7.6A4.2 4.2 0 0 1 20 9.2V11z', 'f'], ['M4 12.8h16v7H4z', 's'], ['M10.8 11.5h2.4v4h-2.4z', 'f']],
+        rest: [['M12 2.8c1 3 4.6 4.6 4.6 8.7a4.6 4.6 0 0 1-9.2 0c0-2 1-3.2 2-4.1.3 1.5 1 2.3 2 2.3-.5-2.5 0-4.7.6-6.9z', 'f'], ['M5 20.5l14-3.2M5 17.3l14 3.2', 's']],
+        boss: [['M4.2 18L3 7.8l5 4.2 4-7 4 7 5-4.2L19.8 18z', 'f'], ['M4.5 20.6h15', 's']],
+        cellar: [['M3 7h5v4h4v4h4v4h5', 's'], ['M18 3.5v6M15.4 7.2L18 9.8l2.6-2.6', 's']]
     },
     running: false,
     done: false,
@@ -128,8 +152,12 @@ const MapView = {
         this.info = document.getElementById('mapInfo');
         this.hint = document.getElementById('mapHint');
         document.getElementById('legend').innerHTML = Rooms.all()
-            .map(d => `<span><i style="background:${Rooms.css(d.color)}"></i>${d.name}</span>`)
+            .map(d => `<span>${this.iconSvg(d.type)}${d.name}</span>`)
             .join('');
+        this.paths = {};
+        for (const type in this.ICONS) {
+            this.paths[type] = this.ICONS[type].map(([d, mode]) => [new Path2D(d), mode]);
+        }
         this.frame = this.frame.bind(this);
 
         addEventListener('resize', () => {
@@ -155,9 +183,14 @@ const MapView = {
                 this.cam.y -= dy / this.cam.zoom;
                 this.clampCam();
             } else if (this.done) {
-                this.hover = this.pick(e);
+                const hover = this.pick(e);
+                if (hover && hover !== this.hover) {
+                    Sfx.play('hover');
+                }
+                this.hover = hover;
             }
-            this.canvas.style.cursor = this.drag ? 'grabbing' : this.hover ? 'pointer' : 'grab';
+            // Themed cursors from css/base.css (each falls back to the plain cursor of that name).
+            this.canvas.style.cursor = this.drag ? 'var(--cur-grabbing)' : this.hover ? 'var(--cur-hand)' : 'var(--cur-grab)';
         });
         addEventListener('mouseup', e => {
             if (!this.drag) {
@@ -168,6 +201,7 @@ const MapView = {
             if (click && this.running) {
                 const node = this.pick(e);
                 if (node) {
+                    Sfx.play('click');
                     this.close();
                     this.onPick(node);
                 }
@@ -226,6 +260,41 @@ const MapView = {
     close() {
         this.running = false;
         this.drag = null;
+    },
+
+    // Legend icon: the node disc with its icon, as inline SVG.
+    iconSvg(type) {
+        const ink = this.themes.dark.ink;
+        const parts = (this.ICONS[type] || []).map(([d, mode]) => mode === 'f'
+            ? `<path d="${d}" fill="${ink}" fill-rule="evenodd"/>`
+            : `<path d="${d}" fill="none" stroke="${ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+        return `<svg viewBox="-4 -4 32 32" aria-hidden="true"><circle cx="12" cy="12" r="15" fill="${this.nodeColors[type] || '#ccc'}" ` +
+            `style="stroke:var(--map-legend)" stroke-width="1.5"/><g transform="translate(12 12) scale(.82) translate(-12 -12)">${parts}</g></svg>`;
+    },
+
+    // Draws a room type's icon centred on x, y, `size` px across (map units).
+    drawIcon(ctx, type, x, y, size, ink) {
+        const list = this.paths[type];
+        if (!list) {
+            return;
+        }
+        const k = size / 24;
+        ctx.save();
+        ctx.translate(x - 12 * k, y - 12 * k);
+        ctx.scale(k, k);
+        ctx.fillStyle = ink;
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (const [path, mode] of list) {
+            if (mode === 'f') {
+                ctx.fill(path, 'evenodd');
+            } else {
+                ctx.stroke(path);
+            }
+        }
+        ctx.restore();
     },
 
     findReachable() {
@@ -374,7 +443,7 @@ const MapView = {
         ctx.scale(z, z);
         ctx.translate(-c.x, -c.y);
 
-        ctx.font = '14px system-ui, sans-serif';
+        ctx.font = '600 15px Grenze, Georgia, serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = P.label;
@@ -402,19 +471,22 @@ const MapView = {
         for (const layer of RunMap.layers) {
             for (const n of layer) {
                 const def = Rooms.get(n.type);
-                const col = new THREE.Color(def.color);
                 const dim = !n.visited && !this.reachable.has(n);
                 ctx.globalAlpha = dim ? 0.25 : 1;
-                ctx.fillStyle = Rooms.css(def.color);
+                ctx.fillStyle = this.nodeColors[n.type] || Rooms.css(def.color);
                 ctx.beginPath();
                 ctx.arc(n.x, n.y, this.R, 0, Math.PI * 2);
                 ctx.fill();
                 ctx.lineWidth = 2 / z;
                 ctx.strokeStyle = P.outline;
                 ctx.stroke();
-                ctx.font = 'bold 16px system-ui, sans-serif';
-                ctx.fillStyle = col.r * 0.3 + col.g * 0.59 + col.b * 0.11 > 0.55 ? '#111' : '#fff';
-                ctx.fillText(def.icon || def.name[0], n.x, n.y + 1);
+                if (this.paths[n.type]) {
+                    this.drawIcon(ctx, n.type, n.x, n.y, this.R * 1.25, P.ink);
+                } else {
+                    ctx.font = 'bold 16px system-ui, sans-serif';
+                    ctx.fillStyle = P.ink;
+                    ctx.fillText(def.icon || def.name[0], n.x, n.y + 1);
+                }
                 ctx.globalAlpha = 1;
 
                 if (n === RunMap.current) {
@@ -432,7 +504,7 @@ const MapView = {
                     ctx.arc(n.x, n.y, this.R + pulse, 0, Math.PI * 2);
                     ctx.stroke();
                     ctx.fillStyle = P.name;
-                    ctx.font = '13px system-ui, sans-serif';
+                    ctx.font = '600 14px Grenze, Georgia, serif';
                     ctx.fillText(def.name, n.x, n.y + this.R + 28);
                 }
             }

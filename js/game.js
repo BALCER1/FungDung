@@ -29,6 +29,7 @@ const Game = {
         Mobile.init();
         Loading.init();
         Intro.init();
+        Menus.init();
 
         const on = (id, fn) => document.getElementById(id).addEventListener('click', fn);
         on('singleBtn', () => this.startRun());
@@ -101,6 +102,7 @@ const Game = {
     },
 
     setState(s) {
+        const prev = this.state;
         this.state = s;
         const screens = {
             menu: 'mainMenu',
@@ -125,6 +127,7 @@ const Game = {
         this.el.warn.hidden = true;
         this.el.pauseTitle.textContent = Coop.running ? 'Menu' : 'Paused';
         this.el.pauseNote.hidden = !Coop.running;
+        Menus.onState(prev, s);
     },
 
     openOptions(back) {
@@ -169,6 +172,7 @@ const Game = {
             seed = Rng.parse(document.getElementById('setSeed').value);
         }
         Rng.start(seed === undefined || seed === null ? Rng.fresh() : seed);
+        RunStats.start(Rng.seed);
         Rng.use('map');
         RunMap.generate(CONFIG.stages);
         this.openMap();
@@ -284,6 +288,7 @@ const Game = {
 
     finishRun() {
         MapView.close();
+        RunStats.show('end', false);
         this.setState('complete');
         if (document.pointerLockElement) {
             document.exitPointerLock();
@@ -306,6 +311,7 @@ const Game = {
         const who = Coop.running ? 'The party was consumed' : 'Consumed';
         this.el.deadInfo.textContent = node ? `${who} on stage ${node.layer + 1} of ${RunMap.layers.length}.` : '';
         MapView.close();
+        RunStats.show('dead', true);
         this.setState('dead');
         document.exitPointerLock();
         this.unloadRoom();

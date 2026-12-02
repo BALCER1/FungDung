@@ -1,6 +1,11 @@
 const Lobby = {
     el: {},
     lobbies: [],
+    rosterCount: 0,
+    readyCount: 0,
+    // Padlock for private lobbies in the Join list.
+    LOCK: '<svg viewBox="0 0 16 16" aria-label="Password" role="img"><rect x="3" y="7" width="10" height="7.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/>' +
+        '<path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="10.7" r="1.1" fill="currentColor"/></svg>',
     picked: null,
     busy: false,
     linkId: null,
@@ -11,7 +16,7 @@ const Lobby = {
             'multiMsg', 'multiHostBtn', 'multiJoinBtn',
             'hostForm', 'hostName', 'hostVisibility', 'hostPassRow', 'hostPassword', 'hostMsg',
             'joinList', 'joinEmpty', 'joinRefreshBtn', 'joinPassForm', 'joinPassLabel', 'joinPassword', 'joinMsg',
-            'lobbyTitle', 'lobbyPlayers', 'lobbyLink', 'lobbyCopyBtn', 'lobbyQr', 'lobbyHostNote', 'lobbyMsg',
+            'lobbyTitle', 'lobbyPlayers', 'lobbyLink', 'lobbyCopyBtn', 'lobbyHostNote', 'lobbyMsg', 'lobbyReadyBtn',
             'lobbyStartBtn', 'menuNotice'
         ]) {
             this.el[id] = document.getElementById(id);
@@ -28,6 +33,7 @@ const Lobby = {
         on('joinPassCancel', () => this.pick(null));
         on('lobbyCopyBtn', () => this.copyLink());
         on('lobbyStartBtn', () => this.start());
+        on('lobbyReadyBtn', () => this.toggleReady());
         on('lobbyLeaveBtn', () => this.leave());
         e.hostVisibility.addEventListener('change', () => this.showHost());
         e.hostForm.addEventListener('submit', ev => {
@@ -68,9 +74,15 @@ const Lobby = {
         if (Game.state === 'join' && !this.busy && !this.picked && this.ticks % (CONFIG.lobby.refresh * 2) === 0) {
             this.refreshList();
         }
+        if (Game.state === 'lobby') {
+            LobbyStage.pings();
+        }
     },
 
     say(el, text, good = false) {
+        if (text && !good && text !== el.textContent) {
+            Sfx.play('error');
+        }
         el.textContent = text || '';
         el.classList.toggle('ok', !!text && good);
         el.classList.toggle('err', !!text && !good);
@@ -184,12 +196,30 @@ const Lobby = {
                 span.className = cls;
                 span.textContent = text;
                 row.appendChild(span);
+                return span;
             };
+            // Name, host and player count come from list_lobbies. There is no ping column: the
+            // list call only measures the round trip to the database, not to the host.
+            row.classList.toggle('full', l.players >= l.max_players);
+            const icon = cell('lobbyIcon', '');
             if (l.on_lan) {
-                cell('lobbyTag', 'LAN');
+                const tag = document.createElement('span');
+                tag.className = 'lobbyTag';
+                tag.textContent = 'LAN';
+                icon.appendChild(tag);
             }
-            cell('lobbyName', (l.is_private ? '\u{1F512} ' : '') + l.name);
-            cell('lobbyHost', l.host_name);
+            if (l.is_private) {
+                icon.insertAdjacentHTML('beforeend', this.LOCK);
+                icon.title = 'Needs a password';
+            }
+            const main = cell('lobbyMain', '');
+            const name = document.createElement('span');
+            name.className = 'lobbyName';
+            name.textContent = l.name;
+            const host = document.createElement('span');
+            host.className = 'lobbyHost';
+            host.textContent = 'Host: ' + (l.host_name || 'unknown');
+            main.append(name, host);
             cell('lobbyCount', l.players + '/' + l.max_players);
             row.addEventListener('click', () => this.pick(l));
             e.joinList.appendChild(row);
@@ -308,6 +338,9 @@ const Lobby = {
 
     openLobby() {
         const e = this.el;
+        this.rosterCount = 0;
+        this.readyCount = 0;
+        this.inviteNote = '';
         Game.setState('lobby');
         this.say(e.lobbyMsg, '');
         this.showInvite(this.inviteUrl());
@@ -318,18 +351,7 @@ const Lobby = {
     },
 
     showInvite(url) {
-        const e = this.el;
-        e.lobbyLink.value = url;
-        e.lobbyQr.textContent = '';
-        if (typeof qrcode !== 'undefined') {
-            try {
-                const qr = qrcode(0, 'M');
-                qr.addData(url);
-                qr.make();
-                e.lobbyQr.innerHTML = qr.createSvgTag({ cellSize: 3, margin: 3, scalable: true });
-            } catch (err) {
-            }
-        }
+        this.el.lobbyLink.value = url;
     },
 
     // True when the page was opened as localhost (testing with a local server). Other devices
@@ -349,58 +371,100 @@ const Lobby = {
             const url = new URL(this.inviteUrl());
             url.hostname = ip;
             this.showInvite(url.href);
-            this.say(this.el.lobbyMsg, 'Invite uses this computer\'s network address (' + ip + '). Your local server must allow other devices to connect.', true);
+            this.inviteNote = ' It uses this computer\'s network address (' + ip + '); your local server must allow other devices to connect.';
         } else {
-            this.say(this.el.lobbyMsg, 'You opened the game as ' + location.host + ', so this invite only works on this computer. On other devices, open this computer\'s network address instead (run ipconfig to find it), with port ' + (location.port || '80') + '.');
+            this.inviteNote = ' You opened the game as ' + location.host + ', so it only works on this computer. On other devices, open this computer\'s network address instead (run ipconfig to find it), with port ' + (location.port || '80') + '.';
         }
     },
 
+    // The waiting room: the 3D stage and name plates (LobbyStage), the Ready button, and Start for
+    // the host, which only unlocks when every player (host included) is ready.
     showLobby() {
         const e = this.el;
         if (!Net.active) {
             return;
         }
         e.lobbyTitle.textContent = Net.lobby.name;
-        e.lobbyPlayers.textContent = '';
-        for (const p of Net.roster) {
-            const row = document.createElement('div');
-            row.className = 'row';
-            const name = document.createElement('span');
-            name.textContent = p.name;
-            const tag = document.createElement('span');
-            tag.className = 'tag';
-            tag.textContent = [p.host ? 'host' : '', p.id === Net.id ? 'you' : ''].filter(Boolean).join(', ');
-            row.append(name, tag);
-            e.lobbyPlayers.appendChild(row);
+        LobbyStage.sync();
+        const n = Net.roster.length;
+        const ready = Net.roster.filter(p => p.ready).length;
+        if (Game.state === 'lobby') {
+            if (n !== this.rosterCount) {
+                Sfx.play(n > this.rosterCount ? 'join' : 'leave');
+            } else if (ready > this.readyCount) {
+                Sfx.play('open');
+            } else if (ready < this.readyCount) {
+                Sfx.play('close');
+            }
         }
-        const count = Net.roster.length + '/' + CONFIG.maxPlayers + ' players';
+        this.rosterCount = n;
+        this.readyCount = ready;
+
+        const me = Net.isReady(Net.id);
+        e.lobbyReadyBtn.textContent = me ? 'Ready ✓' : 'Ready up';
+        e.lobbyReadyBtn.classList.toggle('on', me);
         e.lobbyStartBtn.hidden = !Net.isHost;
-        e.lobbyHostNote.textContent = Net.isHost
-            ? count + '. You are the host: the game pauses for everyone if you switch tabs or minimise this window.'
-            : count + '. Waiting for the host to start...';
+        e.lobbyStartBtn.disabled = !Net.allReady();
+        const waiting = n - ready;
+        const status = n + ' / ' + CONFIG.maxPlayers + ' players  ·  ' + ready + ' ready';
+        e.lobbyHostNote.textContent = status + (Net.isHost
+            ? waiting ? '  ·  Start unlocks when everyone is ready' : '  ·  Everyone is ready'
+            : waiting ? '' : '  ·  Waiting for the host to start');
     },
 
+    toggleReady() {
+        if (Net.active && !Net.started) {
+            Net.setReady(!Net.isReady(Net.id));
+        }
+    },
+
+    // Kick needs a second click within a few seconds, so a stray click cannot remove anyone.
+    kick(id, btn) {
+        if (!Net.isHost) {
+            return;
+        }
+        if (btn.dataset.armed !== '1') {
+            btn.dataset.armed = '1';
+            btn.textContent = 'Kick?';
+            btn.classList.add('armed');
+            Sfx.play('error');
+            setTimeout(() => {
+                btn.dataset.armed = '';
+                btn.textContent = 'Kick';
+                btn.classList.remove('armed');
+            }, 3000);
+            return;
+        }
+        Net.kick(id);
+    },
+
+    // A note about localhost invites (fixLocalInvite) is only shown with the copy, so it does not
+    // cover the waiting room.
     async copyLink() {
         const e = this.el;
         try {
             await navigator.clipboard.writeText(e.lobbyLink.value);
-            this.say(e.lobbyMsg, 'Invite link copied.', true);
+            this.say(e.lobbyMsg, 'Invite link copied.' + (this.inviteNote || ''), true);
         } catch (err) {
             e.lobbyLink.select();
-            this.say(e.lobbyMsg, 'Press Ctrl+C to copy the link.', true);
+            this.say(e.lobbyMsg, 'Press Ctrl+C to copy the link.' + (this.inviteNote || ''), true);
         }
     },
 
     start() {
-        if (!Net.isHost) {
+        if (!Net.isHost || !Net.allReady()) {
             return;
         }
         const seed = Net.start();
+        if (seed === null) {
+            return;
+        }
         Coop.begin();
         Game.startRun(seed);
     },
 
     leave() {
+        Sfx.play('leave');
         Net.leave();
         this.openMulti();
     },

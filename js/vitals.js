@@ -9,10 +9,11 @@ const Vitals = {
     init() {
         const hud = document.getElementById('hud');
         const bar = document.createElement('div');
-        bar.style.cssText = 'position:fixed;left:16px;bottom:16px;width:220px;color:#fff;font:600 13px system-ui,sans-serif;text-shadow:0 1px 3px #000a';
+        bar.style.cssText = 'position:fixed;left:16px;bottom:16px;width:13.75rem;color:var(--hud-text);font:600 .8125rem var(--hud-font);' +
+            'letter-spacing:.03em;text-shadow:var(--hud-shadow)';
         bar.innerHTML = '<div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>HP</span><span data-v></span></div>' +
-            '<div style="height:8px;background:#0006;border:1px solid #fff4;border-radius:2px;overflow:hidden">' +
-            '<i data-b style="display:block;height:100%;width:100%;background:#e8eaed;transition:width .12s"></i></div>';
+            '<div style="height:.5rem;background:rgba(10,13,20,.55);border:1px solid var(--hud-line);border-radius:2px;overflow:hidden">' +
+            '<i data-b style="display:block;height:100%;width:100%;background:var(--hud-hp);transition:width .12s"></i></div>';
         hud.appendChild(bar);
         this.el.value = bar.querySelector('[data-v]');
         this.el.bar = bar.querySelector('[data-b]');
@@ -41,7 +42,7 @@ const Vitals = {
         this.el.slime = slime;
         const tag = document.createElement('span');
         tag.textContent = 'SLOWED';
-        tag.style.cssText = 'display:none;margin-left:8px;color:#7dff8e;letter-spacing:.06em';
+        tag.style.cssText = 'display:none;margin-left:8px;color:var(--dmg-flesh);letter-spacing:.06em';
         bar.firstChild.firstChild.appendChild(tag);
         this.el.slowTag = tag;
 
@@ -154,6 +155,6 @@ const Vitals = {
         const f = this.hp / this.max;
         this.el.value.textContent = Math.ceil(this.hp) + ' / ' + this.max + (this.godShown ? '  GOD' : '');
         this.el.bar.style.width = (f * 100) + '%';
-        this.el.bar.style.background = f < 0.3 ? '#ff3b4e' : f < 0.6 ? '#ffb347' : '#e8eaed';
+        this.el.bar.style.background = f < 0.3 ? 'var(--hud-low)' : f < 0.6 ? 'var(--hud-mid)' : 'var(--hud-hp)';
     }
 };

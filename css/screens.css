@@ -1,0 +1,179 @@
+/* Pause menu, run complete and death screens, run stats. */
+
+/* ---------------------------------------------------------------- pause
+   The run keeps drawing behind (co-op never pauses), so it is dimmed and blurred. At Graphics
+   quality Low (html.q-low, set by Settings.apply) only the dim is used. */
+
+#pauseMenu {
+    background: var(--dim);
+    -webkit-backdrop-filter: blur(7px);
+    backdrop-filter: blur(7px);
+}
+
+html.q-low #pauseMenu {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+.pausePanel {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: .55rem;
+    width: auto;
+    min-width: 18rem;
+    padding: 1.4rem 1.6rem 1.5rem;
+    animation: panelIn .2s ease-out both;
+}
+
+@keyframes panelIn {
+    from {
+        opacity: 0;
+        transform: scale(.97);
+    }
+}
+
+.pausePanel h1 {
+    margin: 0 0 .5rem;
+    text-align: center;
+    text-shadow: 0 0 1rem var(--glow);
+}
+
+.pausePanel button {
+    width: 100%;
+}
+
+.pausePanel p {
+    max-width: 18rem;
+    text-align: center;
+}
+
+/* ---------------------------------------------------------------- run stats (js/run-stats.js) */
+
+.runStats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .6rem;
+    width: min(30rem, 92vw);
+    margin: .4rem 0 .2rem;
+}
+
+.runStats .stat {
+    padding: .6rem .7rem;
+    text-align: center;
+    background: var(--panel);
+    border: 1px solid var(--line-2);
+    border-radius: 3px;
+}
+
+.runStats .stat span {
+    display: block;
+    font-family: var(--font-head);
+    font-size: .68rem;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.runStats .stat b {
+    display: block;
+    margin-top: .2rem;
+    font-family: var(--font-head);
+    font-size: 1.5rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+}
+
+.runSeed {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    margin-bottom: .6rem;
+    font-size: .85rem;
+    color: var(--muted);
+}
+
+.runSeed code {
+    padding: .2rem .45rem;
+    font: 600 .9rem var(--font-head);
+    letter-spacing: .06em;
+    color: var(--text);
+    background: var(--input);
+    border: 1px solid var(--line-2);
+    border-radius: 2px;
+    user-select: all;
+}
+
+.screen .runSeed button.mini {
+    padding: .3rem .6rem;
+    font-size: .7rem;
+}
+
+/* ---------------------------------------------------------------- run complete and death
+   One centred box each. Run complete sits on the menu background; the death screen on a plain
+   backdrop (--dead-bg) with a coral accent. */
+
+/* The death screen appears at once: no screen fade or box pop-in. */
+#deadScreen,
+#deadScreen .endBox {
+    animation: none;
+}
+
+#deadScreen {
+    background: var(--dead-bg);
+}
+
+.endBox {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .35rem;
+    width: min(32rem, 92vw);
+    padding: 1.6rem 1.6rem 1.5rem;
+    text-align: center;
+    border-top: 3px solid var(--accent);
+    animation: panelIn .2s ease-out both;
+}
+
+#deadScreen .endBox {
+    border-top-color: var(--coral);
+}
+
+.endBox h1 {
+    margin: 0;
+    font-size: 2.6rem;
+    font-weight: 800;
+    letter-spacing: .04em;
+}
+
+#endScreen h1 {
+    color: var(--accent);
+    text-shadow: 0 0 1.2rem var(--glow);
+}
+
+#deadScreen h1 {
+    color: var(--coral);
+    text-shadow: 0 0 1rem rgba(231, 176, 167, .15);
+}
+
+.endBox .endLead,
+.endBox #deadInfo {
+    margin: 0 0 .5rem;
+    font-size: .95rem;
+}
+
+.endBox .runStats {
+    width: 100%;
+}
+
+.endBox .runStats .stat {
+    background: var(--input);
+}
+
+.endBox button {
+    width: 100%;
+    margin-top: .2rem;
+    text-align: center;
+}

@@ -3,1200 +3,35 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>FungDung</title>
+<title>SporeBound</title>
 <script>
-  try {
-    if ((JSON.parse(localStorage.getItem('fungdung.settings')) || {}).darkMode) {
-      document.documentElement.classList.add('dark');
-    }
-  } catch (e) {}
+  // Dark mode (and UI scale and reduced motion) before the first paint, so there is no white flash.
+  (function () {
+    try {
+      var s = JSON.parse(localStorage.getItem('sporebound.settings')) || {};
+      var r = document.documentElement;
+      if (s.darkMode) {
+        r.classList.add('dark');
+      }
+      if (s.uiScale) {
+        r.style.setProperty('--ui-scale', s.uiScale);
+      }
+      if (s.reducedMotion === true || (s.reducedMotion == null && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+        r.classList.add('reduce-motion');
+      }
+    } catch (e) {}
+  })();
 </script>
-<style>
-  html,
-  body {
-    height: 100%;
-    margin: 0;
-    background: #000;
-    color: #eee;
-    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-    overflow: hidden;
-  }
-
-  [hidden] {
-    display: none !important;
-  }
-
-  canvas {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-
-  .screen {
-    position: fixed;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    background: rgba(0, 0, 0, .7);
-  }
-
-  .screen h1 {
-    margin: 0 0 16px;
-    font-weight: 600;
-  }
-
-  .screen button {
-    width: 220px;
-    padding: 10px;
-    font-size: 16px;
-    cursor: pointer;
-  }
-
-  .screen p {
-    color: #aaa;
-    font-size: 14px;
-    margin: 4px 0;
-  }
-
-  #mapScreen {
-    color: var(--map-text);
-    background: var(--map-bg);
-  }
-
-  #mapCanvas {
-    position: absolute;
-    inset: 0;
-  }
-
-  #mapInfo,
-  #mapHint,
-  #legend {
-    position: absolute;
-    left: 0;
-    right: 0;
-    text-align: center;
-    pointer-events: none;
-  }
-
-  #mapInfo {
-    top: 0;
-    padding: 14px 0 30px;
-    font-size: 18px;
-    background: linear-gradient(var(--map-bg) 60%, transparent);
-  }
-
-  #mapHint {
-    top: 46px;
-    font-size: 13px;
-    color: var(--map-muted);
-  }
-
-  #legend {
-    bottom: 0;
-    padding: 24px 0 14px;
-    background: linear-gradient(transparent, var(--map-bg) 50%);
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 14px;
-    font-size: 13px;
-    color: var(--map-legend);
-  }
-
-  #legend i {
-    display: inline-block;
-    width: 12px;
-    height: 12px;
-    margin-right: 5px;
-    border-radius: 50%;
-    vertical-align: -1px;
-  }
-
-  #mapBackBtn {
-    position: absolute;
-    right: 16px;
-    top: 14px;
-    width: auto;
-  }
-
-  #cross {
-    position: fixed;
-    left: 50%;
-    top: 50%;
-    width: 6px;
-    height: 6px;
-    margin: -3px 0 0 -3px;
-    background: #fff;
-    opacity: .7;
-    border-radius: 50%;
-  }
-
-  #stageLabel {
-    position: fixed;
-    left: 12px;
-    top: calc(12px + var(--perf-l, 0px));
-    font-size: 14px;
-    color: #222;
-    background: rgba(255, 255, 255, .7);
-    padding: 4px 10px;
-  }
-
-  #tip {
-    position: fixed;
-    left: 50%;
-    top: 58%;
-    transform: translateX(-50%);
-    padding: 6px 14px;
-    font-size: 13px;
-    color: #fff;
-    background: rgba(0, 0, 0, .55);
-  }
-
-  #hud {
-    pointer-events: none;
-  }
-
-  #party {
-    position: fixed;
-    left: 12px;
-    top: calc(46px + var(--perf-l, 0px));
-    z-index: 6;
-    padding: 5px 10px;
-    font-size: 13px;
-    line-height: 1.5;
-    color: #fff;
-    background: rgba(0, 0, 0, .55);
-    border-radius: 4px;
-    white-space: pre;
-    pointer-events: none;
-  }
-
-  #travelPrompt {
-    position: fixed;
-    left: 50%;
-    top: 84px;
-    z-index: 6;
-    transform: translateX(-50%);
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 8px 14px;
-    font-size: 14px;
-    color: #fff;
-    background: rgba(0, 0, 0, .72);
-    border: 1px solid #e03a3a;
-    border-radius: 6px;
-  }
-
-  #travelPrompt button {
-    padding: 5px 12px;
-    font-size: 13px;
-    font-weight: 600;
-    color: #fff;
-    background: #d42424;
-    border: none;
-    border-radius: 5px;
-    cursor: pointer;
-  }
-
-  :root {
-    --bg: #fff;
-    --overlay: rgba(255, 255, 255, .94);
-    --panel: #fff;
-    --line: #ecc;
-    --text: #333;
-    --muted: #888;
-    --sub: #b07070;
-    --red: #d42424;
-    --red-dark: #b01c1c;
-    --map-bg: #f4f1ee;
-    --map-text: #222;
-    --map-muted: #777;
-    --map-legend: #555;
-  }
-
-  html.dark {
-    --bg: #121012;
-    --overlay: rgba(18, 16, 18, .94);
-    --panel: #1c191c;
-    --line: #3a2a2a;
-    --text: #e6e0e0;
-    --muted: #8a8080;
-    --sub: #c08080;
-    --red: #e03a3a;
-    --red-dark: #c42828;
-    --map-bg: #15171c;
-    --map-text: #eee;
-    --map-muted: #888;
-    --map-legend: #bbb;
-  }
-
-  html.dark select {
-    color-scheme: dark;
-  }
-
-  .screen .logo {
-    margin: 0;
-    font-size: 96px;
-    font-weight: 900;
-    letter-spacing: 2px;
-    color: var(--red);
-    -webkit-font-smoothing: antialiased;
-    text-rendering: geometricPrecision;
-  }
-
-  #mainMenu {
-    background: var(--bg);
-    animation: fadeIn .5s ease;
-  }
-
-  #mainMenu .logo {
-    margin-bottom: 0;
-    font-size: 80px;
-  }
-
-  #mainMenu .sub {
-    margin-bottom: 26px;
-    font-size: 13px;
-    font-weight: 600;
-    letter-spacing: 5px;
-    text-transform: uppercase;
-    color: var(--sub);
-  }
-
-  #mainMenu button,
-  #optionsMenu > button,
-  #profileMenu button {
-    font-weight: 600;
-    color: #fff;
-    background: var(--red);
-    border: none;
-    border-radius: 6px;
-    transition: background .15s ease, transform .15s ease;
-  }
-
-  #mainMenu button:hover,
-  #optionsMenu > button:hover,
-  #profileMenu button:hover {
-    background: var(--red-dark);
-    transform: translateY(-1px);
-  }
-
-  #loading {
-    position: fixed;
-    inset: 0;
-    z-index: 19;
-    overflow: hidden;
-    background: #0d0c0b;
-    color: #f4ead2;
-    cursor: none;
-    transition: opacity .35s ease;
-  }
-
-  #loading.out {
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  #loadBack,
-  #loadArt {
-    position: absolute;
-    inset: 0;
-    opacity: 0;
-    transition: opacity .25s ease;
-  }
-
-  #loadArt {
-    background: center / contain no-repeat;
-  }
-
-  #loadBack {
-    inset: -40px;
-    background: center / cover no-repeat;
-    filter: blur(24px) brightness(.45);
-  }
-
-  #loadArt.in,
-  #loadBack.in {
-    opacity: 1;
-  }
-
-  #loadShade {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(to top, rgba(10, 8, 6, .9) 0, rgba(10, 8, 6, .55) 22%, transparent 48%);
-  }
-
-  #loadFoot {
-    position: absolute;
-    left: 5vw;
-    right: 5vw;
-    bottom: 5vh;
-    text-shadow: 0 2px 10px rgba(0, 0, 0, .6);
-  }
-
-  #loadTitle {
-    margin: 2px 0 6px;
-    font-size: clamp(28px, 4.4vw, 56px);
-    font-weight: 900;
-    letter-spacing: 1px;
-    line-height: 1.05;
-  }
-
-  #loadRow {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 16px;
-    margin-bottom: 10px;
-    font-size: 14px;
-    color: rgba(244, 234, 210, .8);
-  }
-
-  #loadPct {
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    color: #f4ead2;
-  }
-
-  #loadBar {
-    height: 6px;
-    border-radius: 3px;
-    overflow: hidden;
-    background: rgba(244, 234, 210, .18);
-    box-shadow: 0 1px 8px rgba(0, 0, 0, .5);
-  }
-
-  #loadFill {
-    height: 100%;
-    background: linear-gradient(90deg, #e2652f, #f3b35c);
-    transform: scaleX(0);
-    transform-origin: left center;
-  }
-
-  #intro {
-    position: fixed;
-    inset: 0;
-    z-index: 30;
-    overflow: hidden;
-    background: #000;
-    transition: opacity .6s ease;
-  }
-
-  #intro.ready {
-    cursor: pointer;
-  }
-
-  #intro img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-  }
-
-  #intro #introBack {
-    inset: -40px;
-    width: calc(100% + 80px);
-    height: calc(100% + 80px);
-    object-fit: cover;
-    filter: blur(24px) brightness(.45);
-  }
-
-  #intro.out {
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  #introHint {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 4vh;
-    text-align: center;
-    font-size: 14px;
-    letter-spacing: 1px;
-    color: rgba(244, 234, 210, .75);
-    text-shadow: 0 1px 6px rgba(0, 0, 0, .8);
-    opacity: 0;
-  }
-
-  #intro.ready #introHint {
-    animation: hintIn .6s ease .8s forwards;
-  }
-
-  @keyframes hintIn {
-    to { opacity: 1; }
-  }
-
-  @keyframes fadeIn {
-    from { opacity: 0; }
-  }
-
-  #optionsMenu {
-    color: var(--text);
-    background: var(--overlay);
-  }
-
-  #profileMenu {
-    color: var(--text);
-    background: var(--bg);
-  }
-
-  #optionsMenu h1,
-  #profileMenu h1 {
-    font-weight: 900;
-    color: var(--red);
-  }
-
-  #optionsMenu p,
-  #profileMenu p {
-    color: var(--muted);
-  }
-
-  #mainMenu #menuPlayer {
-    margin-top: 14px;
-    color: var(--muted);
-  }
-
-  #mainMenu #menuName {
-    color: var(--text);
-  }
-
-  #mainMenu #menuNotice {
-    color: var(--sub);
-  }
-
-  #mainMenu #menuVersion {
-    position: absolute;
-    right: 16px;
-    bottom: 10px;
-    margin: 0;
-    font-size: 12px;
-    color: var(--muted);
-  }
-
-  .screen button.mini {
-    width: auto;
-    padding: 7px 14px;
-    font-size: 14px;
-  }
-
-  #profileMenu button.ghost,
-  #profileMenu button.ghost:hover {
-    color: var(--muted);
-    background: none;
-    border: 1px solid var(--line);
-  }
-
-  #profileMenu button:disabled {
-    opacity: .5;
-    cursor: default;
-    transform: none;
-  }
-
-  #profileMenu p.ok {
-    color: #2e9e5b;
-  }
-
-  #profileMenu p.err {
-    color: var(--red);
-  }
-
-  #profileMenu p.msg {
-    min-height: 18px;
-  }
-
-  .sheet {
-    color: var(--text);
-    background: var(--bg);
-  }
-
-  .sheet h1 {
-    font-weight: 900;
-    color: var(--red);
-  }
-
-  .sheet p {
-    color: var(--muted);
-  }
-
-  .sheet button {
-    font-weight: 600;
-    color: #fff;
-    background: var(--red);
-    border: none;
-    border-radius: 6px;
-    transition: background .15s ease, transform .15s ease;
-  }
-
-  .sheet button:hover {
-    background: var(--red-dark);
-    transform: translateY(-1px);
-  }
-
-  .sheet button.ghost,
-  .sheet button.ghost:hover {
-    color: var(--muted);
-    background: none;
-    border: 1px solid var(--line);
-  }
-
-  .sheet button:disabled {
-    opacity: .5;
-    cursor: default;
-    transform: none;
-  }
-
-  .sheet p.ok {
-    color: #2e9e5b;
-  }
-
-  .sheet p.err {
-    color: var(--red);
-  }
-
-  .sheet p.msg {
-    min-height: 18px;
-    white-space: pre-line;
-    user-select: text;
-    max-width: 480px;
-    text-align: center;
-  }
-
-  .sheet .actions {
-    display: flex;
-    justify-content: center;
-    gap: 8px;
-    padding: 8px 0;
-  }
-
-  .sheet .panel select {
-    padding: 6px 8px;
-    font: inherit;
-    font-size: 15px;
-  }
-
-  .sheet button.lobbyRow,
-  .sheet button.lobbyRow:hover {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    margin: 0 0 6px;
-    padding: 9px 12px;
-    font-size: 15px;
-    font-weight: 400;
-    text-align: left;
-    color: var(--text);
-    background: none;
-    border: 1px solid var(--line);
-    transform: none;
-  }
-
-  .sheet button.lobbyRow:hover:not(:disabled) {
-    border-color: var(--red);
-  }
-
-  .lobbyRow .lobbyName {
-    flex: 1;
-    font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .lobbyRow .lobbyHost {
-    color: var(--muted);
-  }
-
-  .lobbyTag {
-    display: inline-block;
-    padding: 1px 6px;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    line-height: 1.4;
-    vertical-align: middle;
-    color: var(--red);
-    border: 1px solid var(--red);
-    border-radius: 3px;
-  }
-
-  .lobbyRow .lobbyCount {
-    min-width: 34px;
-    text-align: right;
-    color: var(--red);
-  }
-
-  #joinList {
-    max-height: 46vh;
-    overflow-y: auto;
-  }
-
-  #lobbyPlayers .tag {
-    color: var(--muted);
-    font-size: 13px;
-  }
-
-  #lobbyLink {
-    flex: 1;
-    width: auto;
-    min-width: 0;
-  }
-
-  #lobbyQr {
-    width: 150px;
-    margin: 6px auto 0;
-    background: #fff;
-    border-radius: 6px;
-    line-height: 0;
-  }
-
-  #lobbyQr svg {
-    width: 100%;
-    height: auto;
-  }
-
-  #profileMenu .actions {
-    display: flex;
-    justify-content: center;
-    gap: 8px;
-    padding: 8px 0;
-  }
-
-  .panel input[type=text],
-  .panel input[type=email],
-  .panel input[type=password] {
-    width: 200px;
-    padding: 7px 9px;
-    font: inherit;
-    font-size: 15px;
-    color: var(--text);
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: 5px;
-  }
-
-  .panel {
-    width: min(520px, 90vw);
-    padding: 18px 22px 22px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    box-shadow: 0 6px 24px rgba(212, 36, 36, .1);
-  }
-
-  .panel input {
-    accent-color: var(--red);
-  }
-
-  .tabs {
-    display: flex;
-    gap: 4px;
-    margin-bottom: 16px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .screen .tabs button {
-    flex: 1;
-    width: auto;
-    padding: 8px;
-    font-size: 14px;
-    color: var(--muted);
-    background: none;
-    border: none;
-    border-bottom: 2px solid transparent;
-  }
-
-  .screen .tabs button.active {
-    color: var(--red);
-    border-bottom-color: var(--red);
-  }
-
-  .tab {
-    min-height: 170px;
-  }
-
-  .row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 8px 0;
-    font-size: 15px;
-  }
-
-  .row .ctl {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .row output {
-    width: 48px;
-    text-align: right;
-    color: var(--red);
-  }
-
-  .row.off {
-    opacity: .4;
-  }
-
-  #bindList {
-    max-height: 44vh;
-    overflow-y: auto;
-    padding-right: 6px;
-  }
-
-  .bindHead {
-    margin: 10px 0 2px;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 2px;
-    text-transform: uppercase;
-    color: var(--muted);
-  }
-
-  .row.bind {
-    padding: 3px 0;
-    font-size: 14px;
-  }
-
-  .row.bind .unbound {
-    color: var(--red);
-  }
-
-  .screen button.key {
-    width: 96px;
-    padding: 5px 6px;
-    font-size: 13px;
-    color: var(--text);
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: 5px;
-  }
-
-  .screen button.key:hover {
-    border-color: var(--red);
-  }
-
-  .screen button.key.empty {
-    color: var(--muted);
-  }
-
-  .screen button.key.wait {
-    color: var(--red);
-    border-color: var(--red);
-  }
-
-  #bindMsg {
-    min-height: 18px;
-  }
-
-  #optionsMenu #bindReset {
-    flex: none;
-    font-weight: 600;
-    color: #fff;
-    background: var(--red);
-    border: none;
-    border-radius: 6px;
-  }
-
-  #optionsMenu #bindReset:hover {
-    background: var(--red-dark);
-  }
-
-  .screen button.key.swatchBtn {
-    width: 120px;
-    text-align: left;
-  }
-
-  .swatch {
-    display: inline-block;
-    width: 12px;
-    height: 12px;
-    margin-right: 7px;
-    vertical-align: -2px;
-    border: 1px solid #8889;
-    border-radius: 3px;
-  }
-
-  .swatch.white {
-    background: #fff;
-  }
-
-  .swatch.black {
-    background: #111;
-  }
-
-  .swatch.invert {
-    background: linear-gradient(135deg, #fff 50%, #111 50%);
-  }
-
-  /* FPS counter (js/perf.js). Pinned web font; falls back to the system monospace offline. */
-  @font-face {
-    font-family: "JetBrains Mono";
-    font-weight: 400;
-    font-display: swap;
-    src: url("https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.2.5/files/jetbrains-mono-latin-400-normal.woff2") format("woff2");
-  }
-
-  @font-face {
-    font-family: "JetBrains Mono";
-    font-weight: 600;
-    font-display: swap;
-    src: url("https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.2.5/files/jetbrains-mono-latin-600-normal.woff2") format("woff2");
-  }
-
-  #perf {
-    position: fixed;
-    top: 12px;
-    z-index: 20;
-    padding: 5px 9px;
-    border-radius: 6px;
-    font: 600 12px/1.15 "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    pointer-events: none;
-  }
-
-  #perf.p-tl {
-    left: 12px;
-  }
-
-  #perf.p-tr {
-    right: 12px;
-  }
-
-  #perf.p-tc {
-    left: 50%;
-    transform: translateX(-50%);
-  }
-
-  #perf.c-white {
-    color: #fff;
-    background: rgba(12, 14, 18, .42);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
-    text-shadow: 0 1px 2px rgba(0, 0, 0, .5);
-  }
-
-  #perf.c-black {
-    color: #111;
-    background: rgba(255, 255, 255, .62);
-    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08);
-  }
-
-  /* Inverted: white blended by difference, so it is the opposite of whatever is behind it. */
-  #perf.c-invert {
-    color: #fff;
-    background: none;
-    mix-blend-mode: difference;
-  }
-
-  #perf .pfLine {
-    display: flex;
-    align-items: baseline;
-    gap: 4px;
-  }
-
-  #perf b {
-    font-weight: 600;
-  }
-
-  #perf i {
-    font-size: 9.5px;
-    font-style: normal;
-    font-weight: 400;
-    letter-spacing: .08em;
-    text-transform: uppercase;
-    opacity: .7;
-  }
-
-  #perf .pfLine b {
-    min-width: 3ch;
-    font-size: 14px;
-    text-align: right;
-  }
-
-  #perf .pfLine b.pfMs {
-    min-width: 4ch;
-  }
-
-  #perf .pfDot {
-    align-self: center;
-    width: 3px;
-    height: 3px;
-    margin: 0 4px;
-    border-radius: 50%;
-    background: currentColor;
-    opacity: .45;
-  }
-
-  #perf canvas {
-    display: block;
-    width: 198px;
-    height: 44px;
-    margin: 6px 0 5px;
-  }
-
-  #perf .pfGrid {
-    display: grid;
-    grid-template-columns: auto 1fr auto 1fr;
-    gap: 3px 8px;
-    align-items: baseline;
-  }
-
-  #perf .pfGrid b {
-    font-size: 11px;
-    text-align: right;
-  }
-
-  #perf.basic canvas,
-  #perf.basic .pfGrid {
-    display: none;
-  }
-
-  #perf.detailed {
-    padding: 7px 10px 8px;
-  }
-
-  #perf.detailed .pfLine b.pfFps {
-    font-size: 20px;
-  }
-
-  #perf.detailed .pfDot {
-    margin-left: auto;
-    opacity: 0;
-  }
-
-  /* Party screen (js/party-board.js), held open with the party key (Tab). */
-  #partyBoard {
-    position: fixed;
-    left: 50%;
-    top: 16%;
-    z-index: 15;
-    width: 600px;
-    max-width: calc(100vw - 24px);
-    padding: 14px 16px 12px;
-    box-sizing: border-box;
-    color: #eef0f3;
-    background: rgba(14, 16, 21, .84);
-    border: 1px solid rgba(255, 255, 255, .1);
-    border-radius: 10px;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, .45);
-    transform: translateX(-50%);
-    font: 13px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif;
-    pointer-events: none;
-  }
-
-  #partyBoard .pbHead {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid rgba(255, 255, 255, .1);
-  }
-
-  #partyBoard .pbHead b {
-    overflow: hidden;
-    font-size: 17px;
-    font-weight: 700;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  #partyBoard .pbHead span,
-  #partyBoard .pbCols,
-  #partyBoard .pbFoot,
-  #partyBoard .pbStatus,
-  #partyBoard .pbRoute {
-    color: #9aa1ad;
-  }
-
-  #partyBoard .pbCols,
-  #partyBoard .pbRow {
-    display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) 150px 96px 52px;
-    gap: 12px;
-    align-items: center;
-  }
-
-  #partyBoard .pbCols {
-    padding: 8px 6px 4px;
-    font-size: 10.5px;
-    font-weight: 600;
-    letter-spacing: .1em;
-    text-transform: uppercase;
-  }
-
-  #partyBoard .pbRow {
-    margin-top: 4px;
-    padding: 6px;
-    background: rgba(255, 255, 255, .04);
-    border-radius: 7px;
-  }
-
-  #partyBoard .pbRow.me {
-    background: rgba(255, 255, 255, .09);
-  }
-
-  #partyBoard .pbRow img {
-    display: block;
-    width: 40px;
-    height: 40px;
-    transition: transform .25s ease, filter .25s ease, opacity .25s ease;
-  }
-
-  #partyBoard .pbRow[data-state=down] img {
-    transform: rotate(-75deg) translateX(-4px);
-  }
-
-  #partyBoard .pbRow[data-state=dead] img {
-    filter: grayscale(1);
-    opacity: .45;
-  }
-
-  #partyBoard .pbRow[data-state=dead] .pbName b {
-    color: #9aa1ad;
-  }
-
-  #partyBoard .pbName {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    overflow: hidden;
-    white-space: nowrap;
-  }
-
-  #partyBoard .pbName b {
-    overflow: hidden;
-    font-size: 15px;
-    font-weight: 600;
-    text-overflow: ellipsis;
-  }
-
-  #partyBoard .pbName span {
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: .08em;
-    color: #ffd43b;
-  }
-
-  #partyBoard .pbStatus {
-    margin-top: 2px;
-    overflow: hidden;
-    font-size: 12px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  #partyBoard .pbRow[data-state=down] .pbStatus {
-    color: #ff8a5c;
-  }
-
-  #partyBoard .pbHp {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 11.5px;
-    font-variant-numeric: tabular-nums;
-    color: #c6cbd3;
-  }
-
-  #partyBoard .pbBar {
-    height: 7px;
-    overflow: hidden;
-    background: rgba(255, 255, 255, .1);
-    border-radius: 4px;
-  }
-
-  #partyBoard .pbBar i {
-    display: block;
-    height: 100%;
-    border-radius: 4px;
-    transition: width .2s ease;
-  }
-
-  #partyBoard .pbBar i.ok {
-    background: #51cf66;
-  }
-
-  #partyBoard .pbBar i.mid {
-    background: #fcc419;
-  }
-
-  #partyBoard .pbBar i.low {
-    background: #ff6b6b;
-  }
-
-  #partyBoard .pbPing {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  #partyBoard .pbSig {
-    display: inline-flex;
-    align-items: flex-end;
-    gap: 2px;
-    height: 14px;
-  }
-
-  #partyBoard .pbSig i {
-    width: 4px;
-    background: rgba(255, 255, 255, .16);
-    border-radius: 1px;
-  }
-
-  #partyBoard .pbSig i:nth-child(1) { height: 25%; }
-  #partyBoard .pbSig i:nth-child(2) { height: 50%; }
-  #partyBoard .pbSig i:nth-child(3) { height: 75%; }
-  #partyBoard .pbSig i:nth-child(4) { height: 100%; }
-
-  #partyBoard .pbSig[data-q=good] { color: #51cf66; }
-  #partyBoard .pbSig[data-q=fair] { color: #a9e34b; }
-  #partyBoard .pbSig[data-q=poor] { color: #fcc419; }
-  #partyBoard .pbSig[data-q=bad] { color: #ff6b6b; }
-
-  #partyBoard .pbSig[data-n="1"] i:nth-child(-n+1),
-  #partyBoard .pbSig[data-n="2"] i:nth-child(-n+2),
-  #partyBoard .pbSig[data-n="3"] i:nth-child(-n+3),
-  #partyBoard .pbSig[data-n="4"] i {
-    background: currentColor;
-  }
-
-  #partyBoard .pbSig[data-q=bad][data-n="0"] i {
-    background: rgba(255, 107, 107, .35);
-  }
-
-  #partyBoard .pbRoute {
-    font-size: 12px;
-  }
-
-  #partyBoard .pbFoot {
-    margin-top: 10px;
-    font-size: 11.5px;
-  }
-
-  @media (max-width: 560px) {
-    #partyBoard .pbCols,
-    #partyBoard .pbRow {
-      grid-template-columns: 34px minmax(0, 1fr) 90px 80px;
-    }
-
-    #partyBoard .pbCols span:last-child,
-    #partyBoard .pbRoute {
-      display: none;
-    }
-  }
-</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/menu.css">
+<link rel="stylesheet" href="css/options.css">
+<link rel="stylesheet" href="css/lobby.css">
+<link rel="stylesheet" href="css/map.css">
+<link rel="stylesheet" href="css/screens.css">
+<link rel="stylesheet" href="css/hud.css">
 </head>
 <body>
 <div id="hud" hidden>
@@ -1216,9 +51,11 @@
   </div>
 </div>
 
+
 <div id="intro">
-  <img id="introBack" src="media/intro.gif" alt="">
-  <img id="introImg" src="media/intro.gif" alt="SporeBound">
+  <div class="introCard">
+    <div class="introLogo">Spore<span>Bound</span></div>
+  </div>
   <div id="introHint">Click or press any key</div>
 </div>
 <script>
@@ -1229,15 +66,7 @@
       el.remove();
       return;
     }
-    var img = document.getElementById('introImg');
-    var shown = function () {
-      window.introShownAt = window.introShownAt || performance.now();
-    };
-    if (img.complete && img.naturalWidth) {
-      shown();
-    } else {
-      img.addEventListener('load', shown);
-    }
+    window.introShownAt = performance.now();
   })();
 </script>
 
@@ -1248,23 +77,28 @@
 </div>
 
 <div id="mainMenu" class="screen" hidden>
-  <h1 class="logo">FungDung</h1>
-  <div class="sub">a fungi dungeon roguelite</div>
-  <button id="singleBtn">Singleplayer</button>
-  <button id="multiBtn">Multiplayer</button>
-  <button id="profileBtn">Profile</button>
-  <button id="optionsBtn">Settings</button>
-  <button id="quitBtn">Quit</button>
-  <p id="menuPlayer"><span id="menuLead">Connecting...</span><b id="menuName"></b><span id="menuTag"></span></p>
-  <p id="menuNotice"></p>
+  <div class="menuCol">
+    <h1 class="logo">Spore<span>Bound</span></h1>
+    <nav class="menuStack" aria-label="Main menu">
+      <button id="singleBtn" class="primary" data-sfx="none">Singleplayer</button>
+      <button id="multiBtn" data-sfx="open">Multiplayer</button>
+      <button id="profileBtn" data-sfx="open">Profile</button>
+      <button id="optionsBtn" data-sfx="open">Settings</button>
+      <button id="quitBtn" class="danger" data-sfx="back">Quit</button>
+    </nav>
+    <p id="menuPlayer"><span id="menuLead">Connecting...</span><b id="menuName"></b><span id="menuTag"></span></p>
+    <p id="menuNotice"></p>
+  </div>
   <p id="menuVersion"></p>
 </div>
 
 <div id="multiMenu" class="screen sheet" hidden>
   <h1>Multiplayer</h1>
-  <button id="multiHostBtn">Host</button>
-  <button id="multiJoinBtn">Join</button>
-  <button id="multiBackBtn">Back</button>
+  <div class="menuStack">
+    <button id="multiHostBtn" data-sfx="open">Host</button>
+    <button id="multiJoinBtn" data-sfx="open">Join</button>
+    <button id="multiBackBtn" class="ghost" data-sfx="back">Back</button>
+  </div>
   <p id="multiMsg" class="msg"></p>
 </div>
 
@@ -1280,26 +114,27 @@
       </select></div>
     <div id="hostPassRow" class="row" hidden><label for="hostPassword">Password</label>
       <input id="hostPassword" type="text" maxlength="64" autocomplete="off" spellcheck="false"></div>
-    <p>Up to 4 players. Public lobbies appear in the Join list. Private ones appear with a lock and need the password. Players on the same Wi-Fi or network as you see your lobby tagged LAN.</p>
+    <p class="hint">Up to 4 players. Public lobbies appear in the Join list. Private ones appear with a lock and need the password. Players on the same Wi-Fi or network as you see your lobby tagged LAN.</p>
     <div class="actions">
-      <button class="mini" type="submit">Create</button>
+      <button class="mini primary" type="submit">Create</button>
     </div>
     <p id="hostMsg" class="msg"></p>
   </form>
-  <button id="hostBackBtn">Back</button>
+  <button id="hostBackBtn" class="ghost" data-sfx="back">Back</button>
 </div>
 
 <div id="joinMenu" class="screen sheet" hidden>
   <h1>Join a lobby</h1>
   <div class="panel">
+    <div class="joinHead"><span>Lobby</span><span>Players</span></div>
     <div id="joinList"></div>
     <p id="joinEmpty">No open lobbies right now. Ask a friend to host, or host one yourself.</p>
     <form id="joinPassForm" hidden>
       <div class="row"><label id="joinPassLabel" for="joinPassword">Password</label>
         <input id="joinPassword" type="text" maxlength="64" autocomplete="off" spellcheck="false" required></div>
       <div class="actions">
-        <button class="mini" type="submit">Join</button>
-        <button id="joinPassCancel" class="mini ghost" type="button">Cancel</button>
+        <button class="mini primary" type="submit">Join</button>
+        <button id="joinPassCancel" class="mini ghost" type="button" data-sfx="back">Cancel</button>
       </div>
     </form>
     <div class="actions">
@@ -1307,23 +142,27 @@
     </div>
     <p id="joinMsg" class="msg"></p>
   </div>
-  <button id="joinBackBtn">Back</button>
+  <button id="joinBackBtn" class="ghost" data-sfx="back">Back</button>
 </div>
 
 <div id="lobbyMenu" class="screen sheet" hidden>
-  <h1 id="lobbyTitle">Lobby</h1>
-  <div class="panel">
-    <div id="lobbyPlayers"></div>
-    <p id="lobbyHostNote"></p>
-    <div class="row">
-      <input id="lobbyLink" type="text" readonly aria-label="Invite link">
-      <button id="lobbyCopyBtn" class="mini" type="button">Copy invite link</button>
+  <div class="lobbyTop">
+    <div class="lobbyHead">
+      <h1 id="lobbyTitle">Lobby</h1>
+      <p id="lobbyHostNote"></p>
     </div>
-    <div id="lobbyQr"></div>
-    <p id="lobbyMsg" class="msg"></p>
+    <button id="lobbyCopyBtn" class="mini ghost" type="button">Copy invite link</button>
+    <input id="lobbyLink" class="srOnly" type="text" readonly tabindex="-1" aria-label="Invite link">
   </div>
-  <button id="lobbyStartBtn" hidden>Start</button>
-  <button id="lobbyLeaveBtn">Leave</button>
+  <div id="lobbyPlayers" aria-live="polite"></div>
+  <div class="lobbyBar">
+    <p id="lobbyMsg" class="msg"></p>
+    <div class="lobbyButtons">
+      <button id="lobbyLeaveBtn" class="danger" data-sfx="none">Leave</button>
+      <button id="lobbyReadyBtn" class="ready" data-sfx="none">Ready up</button>
+      <button id="lobbyStartBtn" class="primary" data-sfx="none" hidden>Start</button>
+    </div>
+  </div>
 </div>
 
 <div id="profileMenu" class="screen" hidden>
@@ -1338,7 +177,7 @@
         <button class="mini" type="submit">Save name</button>
       </span>
     </form>
-    <p>3-16 characters: letters, numbers, underscores and spaces.</p>
+    <p class="hint">3-16 characters: letters, numbers, underscores and spaces.</p>
     <p id="profNameMsg" class="msg"></p>
 
     <div id="profGuest" class="actions" hidden>
@@ -1353,8 +192,8 @@
       <div class="row"><label for="profSavePass">Password</label>
         <input id="profSavePass" type="password" autocomplete="new-password" minlength="6" required></div>
       <div class="actions">
-        <button class="mini" type="submit">Save account</button>
-        <button class="mini ghost" type="button" data-cancel>Cancel</button>
+        <button class="mini primary" type="submit">Save account</button>
+        <button class="mini ghost" type="button" data-cancel data-sfx="back">Cancel</button>
       </div>
     </form>
 
@@ -1365,8 +204,8 @@
       <div class="row"><label for="profLoginPass">Password</label>
         <input id="profLoginPass" type="password" autocomplete="current-password" required></div>
       <div class="actions">
-        <button class="mini" type="submit">Log in</button>
-        <button class="mini ghost" type="button" data-cancel>Cancel</button>
+        <button class="mini primary" type="submit">Log in</button>
+        <button class="mini ghost" type="button" data-cancel data-sfx="back">Cancel</button>
       </div>
     </form>
 
@@ -1396,131 +235,198 @@
 
     <p id="profMsg" class="msg"></p>
   </div>
-  <button id="profileBackBtn">Back</button>
+  <button id="profileBackBtn" class="ghost" data-sfx="back">Back</button>
 </div>
 
 <div id="optionsMenu" class="screen" hidden>
-  <h1>Settings</h1>
-  <div class="panel">
-    <div class="tabs">
-      <button data-tab="graphics">Graphics</button>
-      <button data-tab="display">Display</button>
-      <button data-tab="audio">Audio</button>
-      <button data-tab="controls">Controls</button>
-      <button data-tab="developer">Developer</button>
+  <div class="panel optWrap">
+    <div class="optHead">
+      <h1>Settings</h1>
+      <button id="setResetAll" class="mini ghost" type="button">Reset all settings</button>
+      <span id="setResetAsk" class="resetAsk" hidden>Reset every setting and key bind?
+        <button id="setResetYes" class="mini danger" type="button">Reset</button>
+        <button id="setResetNo" class="mini ghost" type="button" data-sfx="back">Cancel</button>
+      </span>
+      <button id="optionsBackBtn" class="mini" type="button" data-sfx="back">Back</button>
     </div>
+    <div class="optBody">
+      <nav class="tabs" aria-label="Settings categories">
+        <button data-tab="video" type="button">Video</button>
+        <button data-tab="gameplay" type="button">Gameplay</button>
+        <button data-tab="controls" type="button">Controls</button>
+        <button data-tab="interface" type="button">Interface</button>
+        <button data-tab="audio" type="button">Audio</button>
+        <button data-tab="developer" type="button">Dev</button>
+      </nav>
+      <div class="optPages">
 
-    <div class="tab" data-tab="graphics">
-      <div class="row">Render scale
-        <span class="ctl"><input id="setScale" type="range" min="0.25" max="1" step="0.05"><output id="setScaleOut"></output></span>
-      </div>
-      <div class="row">Field of view
-        <span class="ctl"><input id="setFov" type="range" min="60" max="110" step="1"><output id="setFovOut"></output></span>
-      </div>
-      <div class="row">Graphics quality
-        <select id="setQuality">
-          <option value="high">High</option>
-          <option value="medium">Medium</option>
-          <option value="low">Low</option>
-        </select>
-      </div>
-      <p>Sets enemy and gun detail, lighting, particles, death effects, antialiasing and resolution together. Try Medium or Low on laptops.</p>
-      <p id="setRes"></p>
-    </div>
+        <div class="tab" data-tab="video">
+          <h2>Display</h2>
+          <div class="row">Render scale
+            <span class="ctl"><input id="setScale" type="range" min="0.25" max="1" step="0.05"><output id="setScaleOut"></output></span>
+          </div>
+          <div class="row">Field of view
+            <span class="ctl"><input id="setFov" type="range" min="60" max="110" step="1"><output id="setFovOut"></output></span>
+          </div>
+          <div class="row">Graphics quality
+            <select id="setQuality">
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+          </div>
+          <p>Sets enemy and gun detail, lighting, particles, death effects, antialiasing and resolution together. Try Medium or Low on laptops.</p>
+          <p id="setRes"></p>
+          <h2>Window</h2>
+          <div class="row">Window mode
+            <select id="setFullscreen">
+              <option value="windowed">Windowed</option>
+              <option value="fullscreen">Fullscreen</option>
+            </select>
+          </div>
+          <div class="row">Dark mode
+            <input id="setDark" type="checkbox">
+          </div>
+          <p>Fullscreen is remembered between sessions. Tapping Esc only pauses; hold Esc to leave fullscreen.</p>
+        </div>
 
-    <div class="tab" data-tab="display" hidden>
-      <div class="row">Dark mode
-        <input id="setDark" type="checkbox">
-      </div>
-      <div class="row">Window mode
-        <select id="setFullscreen">
-          <option value="windowed">Windowed</option>
-          <option value="fullscreen">Fullscreen</option>
-        </select>
-      </div>
-      <div class="row">Hitmarkers
-        <select id="setHitmarkers">
-          <option value="color">Coloured</option>
-          <option value="white">White</option>
-          <option value="off">Off</option>
-        </select>
-      </div>
-      <div class="row">Damage numbers
-        <select id="setDamageNumbers">
-          <option value="off">Off</option>
-          <option value="stack">Stacked</option>
-          <option value="each">Every hit</option>
-        </select>
-      </div>
-      <div class="row">FPS counter
-        <select id="setFps">
-          <option value="off">Off</option>
-          <option value="basic">Basic</option>
-          <option value="detailed">Detailed</option>
-        </select>
-      </div>
-      <div class="row">FPS counter colour
-        <button id="setFpsColor" class="key swatchBtn" type="button"></button>
-      </div>
-      <div class="row">FPS counter position
-        <select id="setFpsPos">
-          <option value="tl">Top left</option>
-          <option value="tc">Top centre</option>
-          <option value="tr">Top right</option>
-        </select>
-      </div>
-      <p>Coloured hitmarkers show what you hit: grey shell, yellow plate break, green flesh, orange critical, red kill.</p>
-      <p>Damage numbers show how much health your hits took off, in the same colours. Stacked adds up quick hits on the same enemy into one number; Every hit shows each one. Damage to shell plates is not counted.</p>
-      <p>FPS counter: Basic is one line (frames per second and frame time). Detailed adds a graph of the last frames (solid = time in game code, faint = the rest, lines at 60 and 30 fps), the 1% low, the worst frame, game code (JS) time, draw calls and triangles. If frame time is much higher than JS time, the graphics card is the bottleneck; if JS is close to it, the game code (usually enemy AI) is. Click the colour to switch between white, black and inverted (always the opposite of what is behind it).</p>
-      <p>Fullscreen is remembered between sessions. Tapping Esc only pauses; hold Esc to leave fullscreen.</p>
-    </div>
+        <div class="tab" data-tab="gameplay" hidden>
+          <h2>Aim</h2>
+          <div class="row">Mouse sensitivity
+            <span class="ctl"><input id="sens" type="range" min="1" max="10" step="0.5"><output id="sensOut"></output></span>
+          </div>
+          <h2>Feedback</h2>
+          <div class="row">Hitmarkers
+            <select id="setHitmarkers">
+              <option value="color">Coloured</option>
+              <option value="white">White</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+          <div class="row">Damage numbers
+            <select id="setDamageNumbers">
+              <option value="off">Off</option>
+              <option value="stack">Stacked</option>
+              <option value="each">Every hit</option>
+            </select>
+          </div>
+          <p>Coloured hitmarkers show what you hit: grey shell, yellow plate break, green flesh, orange critical, red kill.</p>
+          <p>Damage numbers show how much health your hits took off, in the same colours. Stacked adds up quick hits on the same enemy into one number; Every hit shows each one. Damage to shell plates is not counted.</p>
+        </div>
 
-    <div class="tab" data-tab="audio" hidden>
-      <div class="row off">Master volume <input type="range" disabled></div>
-      <div class="row off">Music <input type="range" disabled></div>
-      <div class="row off">Effects <input type="range" disabled></div>
-      <p>No audio yet &mdash; coming soon.</p>
-    </div>
+        <div class="tab" data-tab="controls" hidden>
+          <div id="bindList"></div>
+          <p id="bindMsg"></p>
+          <div class="row">
+            <span class="hint">Click a slot to rebind it. Esc always pauses.</span>
+            <button id="bindReset" class="mini" type="button">Reset to defaults</button>
+          </div>
+        </div>
 
-    <div class="tab" data-tab="controls" hidden>
-      <div class="row">Mouse sensitivity
-        <span class="ctl"><input id="sens" type="range" min="1" max="10" step="0.5"><output id="sensOut"></output></span>
-      </div>
-      <div id="bindList"></div>
-      <p id="bindMsg"></p>
-      <div class="row">
-        <span>Click a slot to rebind it. Esc always pauses.</span>
-        <button id="bindReset" class="mini" type="button">Reset to defaults</button>
-      </div>
-    </div>
+        <div class="tab" data-tab="interface" hidden>
+          <h2>Menus</h2>
+          <div class="row">UI scale
+            <span class="ctl"><input id="setUiScale" type="range" min="0.8" max="1.3" step="0.05"><output id="setUiScaleOut"></output></span>
+          </div>
+          <div class="row">Reduced motion
+            <input id="setReduceMotion" type="checkbox">
+          </div>
+          <p>UI scale sizes the menus and the HUD text and panels, not the game view. Reduced motion stops the drifting spores and fog, hover sweeps, and menu transitions. It follows your system setting until you change it.</p>
+          <h2>Crosshair</h2>
+          <div class="crossRow">
+            <div>
+              <div class="row">Style
+                <select id="setCrossStyle">
+                  <option value="dot">Dot</option>
+                  <option value="cross">Cross</option>
+                  <option value="gap">Gap cross</option>
+                  <option value="circle">Circle</option>
+                </select>
+              </div>
+              <div class="row">Size
+                <span class="ctl"><input id="setCrossSize" type="range" min="0.5" max="2.5" step="0.1"><output id="setCrossSizeOut"></output></span>
+              </div>
+              <div class="row">Colour
+                <input id="setCrossColor" type="color">
+              </div>
+              <div class="row">Opacity
+                <span class="ctl"><input id="setCrossOpacity" type="range" min="0.2" max="1" step="0.05"><output id="setCrossOpacityOut"></output></span>
+              </div>
+              <div class="row">Outline
+                <input id="setCrossOutline" type="checkbox">
+              </div>
+            </div>
+            <figure id="crossPreview"><div class="crossMark"></div><figcaption>Preview</figcaption></figure>
+          </div>
+        </div>
 
-    <div class="tab" data-tab="developer" hidden>
-      <div class="row">Dev mode
-        <input id="setDev" type="checkbox">
+        <div class="tab" data-tab="audio" hidden>
+          <h2>Volume</h2>
+          <div class="row">Master
+            <span class="ctl"><input id="setVolMaster" type="range" min="0" max="1" step="0.05"><output id="setVolMasterOut"></output></span>
+          </div>
+          <div class="row">Interface
+            <span class="ctl"><input id="setVolUi" type="range" min="0" max="1" step="0.05"><output id="setVolUiOut"></output></span>
+          </div>
+          <div class="row">Effects
+            <span class="ctl"><input id="setVolSfx" type="range" min="0" max="1" step="0.05"><output id="setVolSfxOut"></output></span>
+          </div>
+          <div class="row">Music
+            <span class="ctl"><input id="setVolMusic" type="range" min="0" max="1" step="0.05"><output id="setVolMusicOut"></output></span>
+          </div>
+          <p class="hint">Only menu sounds exist so far. Effects and music have no effect yet; they are saved for when the game gets them.</p>
+        </div>
+
+        <div class="tab" data-tab="developer" hidden>
+          <h2>Developer</h2>
+          <div class="row">Dev mode
+            <input id="setDev" type="checkbox">
+          </div>
+          <div class="row">God mode (dev mode only)
+            <input id="setGod" type="checkbox">
+          </div>
+          <div class="row">Run seed (dev mode only)
+            <input id="setSeed" type="text" maxlength="20" placeholder="random" autocomplete="off" spellcheck="false">
+          </div>
+          <p>Shows every enemy's stats, what it's thinking, its vision cone, current path, the pack's memory of you (red = last seen, orange = where it thinks you went) and how long the enemy AI takes each frame.</p>
+          <p>While dev mode is on, <span data-key="devOverlay">`</span> hides and shows the overlay (rebind it under Controls).</p>
+          <p>God mode makes you take no damage and your shots kill anything they hit. It only affects you, even in co-op.</p>
+          <p>With dev mode on, a run seed makes the next run use that exact map, rooms and enemy spawns. Leave it empty for a random run. The current seed is shown next to the stage name and on the end screens.</p>
+          <h2>FPS counter</h2>
+          <div class="row">FPS counter
+            <select id="setFps">
+              <option value="off">Off</option>
+              <option value="basic">Basic</option>
+              <option value="detailed">Detailed</option>
+            </select>
+          </div>
+          <div class="row">FPS counter colour
+            <button id="setFpsColor" class="key swatchBtn" type="button"></button>
+          </div>
+          <div class="row">FPS counter position
+            <select id="setFpsPos">
+              <option value="tl">Top left</option>
+              <option value="tc">Top centre</option>
+              <option value="tr">Top right</option>
+            </select>
+          </div>
+          <p>Basic is one line (frames per second and frame time). Detailed adds a graph of the last frames (solid = time in game code, faint = the rest, lines at 60 and 30 fps), the 1% low, the worst frame, game code (JS) time, draw calls and triangles. If frame time is much higher than JS time, the graphics card is the bottleneck; if JS is close to it, the game code (usually enemy AI) is. Click the colour to switch between white, black and inverted (always the opposite of what is behind it).</p>
+        </div>
+
       </div>
-      <div class="row">God mode (dev mode only)
-        <input id="setGod" type="checkbox">
-      </div>
-      <div class="row">Run seed (dev mode only)
-        <input id="setSeed" type="text" maxlength="20" placeholder="random" autocomplete="off" spellcheck="false">
-      </div>
-      <p>The FPS counter is under Display.</p>
-      <p>Shows every enemy's stats, what it's thinking, its vision cone, current path, the pack's memory of you (red = last seen, orange = where it thinks you went) and how long the enemy AI takes each frame.</p>
-      <p>While dev mode is on, <span data-key="devOverlay">`</span> hides and shows the overlay (rebind it under Controls).</p>
-      <p>God mode makes you take no damage and your shots kill anything they hit. It only affects you, even in co-op.</p>
-      <p>With dev mode on, a run seed makes the next run use that exact map, rooms and enemy spawns. Leave it empty for a random run. The current seed is shown next to the stage name.</p>
     </div>
   </div>
-  <button id="optionsBackBtn">Back</button>
 </div>
 
 <div id="pauseMenu" class="screen" hidden>
-  <h1 id="pauseTitle">Paused</h1>
-  <p id="pauseNote" hidden>The game keeps running while this menu is open.</p>
-  <button id="resumeBtn">Resume</button>
-  <button id="pauseOptionsBtn">Settings</button>
-  <button id="abandonBtn">Quit to Main Menu</button>
-  <p id="warn" hidden>Pointer lock was blocked. Click Resume again, or open the page in its own tab.</p>
+  <div class="panel pausePanel">
+    <h1 id="pauseTitle">Paused</h1>
+    <p id="pauseNote" hidden>The game keeps running while this menu is open.</p>
+    <button id="resumeBtn" class="primary" data-sfx="close">Resume</button>
+    <button id="pauseOptionsBtn" data-sfx="open">Settings</button>
+    <button id="abandonBtn" class="danger" data-sfx="back">Quit to Main Menu</button>
+    <p id="warn" hidden>Pointer lock was blocked. Click Resume again, or open the page in its own tab.</p>
+  </div>
 </div>
 
 <div id="mapScreen" class="screen" hidden>
@@ -1528,31 +434,38 @@
   <div id="mapInfo"></div>
   <div id="mapHint">Click or press any key to skip</div>
   <div id="legend"></div>
-  <button id="mapBackBtn" hidden>Back to room (<span data-key="map">M</span>)</button>
+  <button id="mapBackBtn" data-sfx="close" hidden>Back to room (<span data-key="map">M</span>)</button>
 </div>
 
 <div id="endScreen" class="screen" hidden>
-  <h1>Run Complete</h1>
-  <p>You beat the boss.</p>
-  <button id="endMenuBtn">Main Menu</button>
+  <div class="panel endBox">
+    <h1>Run Complete</h1>
+    <p class="endLead">You beat the boss.</p>
+    <div id="endStats" class="runStats"></div>
+    <div id="endSeed" class="runSeed"></div>
+    <button id="endMenuBtn" class="primary" data-sfx="back">Main Menu</button>
+  </div>
 </div>
 
 <div id="deadScreen" class="screen" hidden>
-  <h1>You Died</h1>
-  <p id="deadInfo"></p>
-  <button id="deadMenuBtn">Main Menu</button>
+  <div class="panel endBox">
+    <h1>You Died</h1>
+    <p id="deadInfo"></p>
+    <div id="deadStats" class="runStats"></div>
+    <div id="deadSeed" class="runSeed"></div>
+    <button id="deadMenuBtn" class="danger" data-sfx="back">Main Menu</button>
+  </div>
 </div>
 
 <div id="quitScreen" class="screen" hidden>
   <h1>Thanks for playing</h1>
   <p>You can close this tab now.</p>
-  <button id="quitBackBtn">Back to Main Menu</button>
+  <button id="quitBackBtn" data-sfx="back">Back to Main Menu</button>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"></script>
 <script src="js/db.js"></script>
 <script src="js/profile.js"></script>
 <script src="js/config.js"></script>
@@ -1561,6 +474,8 @@
 <script src="js/engine.js"></script>
 <script src="js/batch.js"></script>
 <script src="js/perf.js"></script>
+<script src="js/sfx.js"></script>
+<script src="js/crosshair.js"></script>
 <script src="js/settings.js"></script>
 <script src="js/rooms/room-kit.js"></script>
 <script src="js/rooms/start.js"></script>
@@ -1596,9 +511,12 @@
 <script src="js/coop.js"></script>
 <script src="js/life.js"></script>
 <script src="js/party-board.js"></script>
+<script src="js/lobby-stage.js"></script>
 <script src="js/mobile.js"></script>
 <script src="js/loading.js"></script>
 <script src="js/intro.js"></script>
+<script src="js/run-stats.js"></script>
+<script src="js/menus.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

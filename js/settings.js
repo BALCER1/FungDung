@@ -1,5 +1,8 @@
+// Settings screen and saved settings (localStorage `sporebound.settings`). Pages: Video, Gameplay,
+// Controls (key binds, js/keys.js), Interface, Audio and Dev. Every value has a default here;
+// only known keys are read back from storage.
 const Settings = {
-    key: 'fungdung.settings',
+    key: 'sporebound.settings',
     values: {
         renderScale: 1,
         fov: CONFIG.fov,
@@ -15,83 +18,123 @@ const Settings = {
         damageNumbers: 'off',
         fps: 'off',
         fpsColor: 'white',
-        fpsPos: 'tl'
+        fpsPos: 'tl',
+        // Interface. `reducedMotion` null = follow the system's prefers-reduced-motion.
+        uiScale: 1,
+        reducedMotion: null,
+        crossStyle: 'dot',
+        crossSize: 1,
+        crossColor: '#ffffff',
+        crossOpacity: 0.7,
+        crossOutline: false,
+        // Audio (0..1). Only interface sounds exist yet (js/sfx.js); effects and music are saved
+        // for later.
+        volMaster: 0.8,
+        volUi: 0.7,
+        volSfx: 0.8,
+        volMusic: 0.6
     },
+    defaults: null,
     choices: {
         quality: ['high', 'medium', 'low'],
         hitmarkers: ['color', 'white', 'off'],
         damageNumbers: ['off', 'stack', 'each'],
         fps: ['off', 'basic', 'detailed'],
-        fpsPos: ['tl', 'tc', 'tr']
+        fpsPos: ['tl', 'tc', 'tr'],
+        crossStyle: ['dot', 'cross', 'gap', 'circle']
     },
+    // Sliders: element id (output is id + 'Out'), value name, how the value is shown.
+    ranges: [
+        ['setScale', 'renderScale', v => Math.round(v * 100) + '%'],
+        ['setFov', 'fov', v => v + '°'],
+        ['sens', 'sensitivity', v => v],
+        ['setUiScale', 'uiScale', v => Math.round(v * 100) + '%'],
+        ['setCrossSize', 'crossSize', v => Math.round(v * 100) + '%'],
+        ['setCrossOpacity', 'crossOpacity', v => Math.round(v * 100) + '%'],
+        ['setVolMaster', 'volMaster', v => Math.round(v * 100) + '%'],
+        ['setVolUi', 'volUi', v => Math.round(v * 100) + '%'],
+        ['setVolSfx', 'volSfx', v => Math.round(v * 100) + '%'],
+        ['setVolMusic', 'volMusic', v => Math.round(v * 100) + '%']
+    ],
+    // Checkboxes: element id, value name.
+    toggles: [
+        ['setDark', 'darkMode'],
+        ['setDev', 'devMode'],
+        ['setGod', 'godMode'],
+        ['setCrossOutline', 'crossOutline']
+    ],
     // The FPS counter colour is a button that cycles through these.
     fpsColors: [['white', 'White'], ['black', 'Black'], ['invert', 'Inverted']],
 
     init() {
+        this.defaults = Object.assign({}, this.values);
         let saved = {};
         try {
             saved = JSON.parse(localStorage.getItem(this.key)) || {};
         } catch (e) {
         }
-        Object.assign(this.values, saved);
-        // Saves from before the quality preset: pick the preset closest to the old gun detail.
-        const v = this.values;
-        if (v.gunDetail && !saved.quality) {
-            v.quality = v.gunDetail === 'potato' ? 'low' : v.gunDetail === 'medium' ? 'medium' : 'high';
+        for (const k in this.defaults) {
+            const d = this.defaults[k];
+            if (k in saved && (typeof saved[k] === typeof d || (d === null && (saved[k] === null || typeof saved[k] === 'boolean')))) {
+                this.values[k] = saved[k];
+            }
         }
-        // Saves from before the FPS counter options: the old checkbox becomes Basic.
-        if (saved.showFps && !saved.fps) {
-            v.fps = 'basic';
-        }
-        for (const k of ['enemyDetail', 'gunDetail', 'lighting', 'particles', 'deathFx', 'antialias', 'upscale', 'showFps']) {
-            delete v[k];
+        this.motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
+        const onMotion = () => {
+            if (this.values.reducedMotion === null) {
+                this.apply();
+                this.sync();
+            }
+        };
+        if (this.motionQuery.addEventListener) {
+            this.motionQuery.addEventListener('change', onMotion);
         }
 
         const $ = id => document.getElementById(id);
         this.el = {
-            scale: $('setScale'),
-            scaleOut: $('setScaleOut'),
-            fov: $('setFov'),
-            fovOut: $('setFovOut'),
             fullscreen: $('setFullscreen'),
-            sens: $('sens'),
-            sensOut: $('sensOut'),
             res: $('setRes'),
-            dark: $('setDark'),
-            dev: $('setDev'),
-            god: $('setGod'),
             quality: $('setQuality'),
             hitmarkers: $('setHitmarkers'),
             damageNumbers: $('setDamageNumbers'),
             fps: $('setFps'),
             fpsColor: $('setFpsColor'),
-            fpsPos: $('setFpsPos')
+            fpsPos: $('setFpsPos'),
+            crossStyle: $('setCrossStyle'),
+            crossColor: $('setCrossColor'),
+            reduce: $('setReduceMotion'),
+            resetAll: $('setResetAll'),
+            resetAsk: $('setResetAsk')
         };
 
         document.querySelectorAll('#optionsMenu .tabs button').forEach(btn => {
             btn.addEventListener('click', () => this.showTab(btn.dataset.tab));
         });
 
-        this.el.scale.value = this.values.renderScale;
-        this.el.fov.value = this.values.fov;
-        this.el.sens.value = this.values.sensitivity;
-        this.el.dark.checked = this.values.darkMode;
-
-        this.el.scale.oninput = () => this.set('renderScale', +this.el.scale.value);
-        this.el.fov.oninput = () => this.set('fov', +this.el.fov.value);
-        this.el.sens.oninput = () => this.set('sensitivity', +this.el.sens.value);
-        this.el.dark.onchange = () => this.set('darkMode', this.el.dark.checked);
-        this.el.dev.checked = this.values.devMode;
-        this.el.dev.onchange = () => this.set('devMode', this.el.dev.checked);
-        this.el.god.checked = this.values.godMode;
-        this.el.god.onchange = () => this.set('godMode', this.el.god.checked);
+        for (const [id, name] of this.ranges) {
+            const input = $(id);
+            const min = +input.min;
+            const max = +input.max;
+            if (typeof this.values[name] !== 'number' || !(this.values[name] >= min && this.values[name] <= max)) {
+                this.values[name] = Math.min(max, Math.max(min, +this.values[name] || this.defaults[name]));
+            }
+            input.oninput = () => this.set(name, +input.value);
+        }
+        for (const [id, name] of this.toggles) {
+            const input = $(id);
+            input.onchange = () => this.set(name, input.checked);
+        }
         for (const k in this.choices) {
             if (!this.choices[k].includes(this.values[k])) {
                 this.values[k] = this.choices[k][0];
             }
-            this.el[k].value = this.values[k];
             this.el[k].onchange = () => this.set(k, this.el[k].value);
         }
+        if (!/^#[0-9a-f]{6}$/i.test(this.values.crossColor)) {
+            this.values.crossColor = this.defaults.crossColor;
+        }
+        this.el.crossColor.oninput = () => this.set('crossColor', this.el.crossColor.value);
+        this.el.reduce.onchange = () => this.set('reducedMotion', this.el.reduce.checked);
         const colors = this.fpsColors.map(c => c[0]);
         if (!colors.includes(this.values.fpsColor)) {
             this.values.fpsColor = colors[0];
@@ -100,7 +143,19 @@ const Settings = {
             this.set('fpsColor', colors[(colors.indexOf(this.values.fpsColor) + 1) % colors.length]);
         };
 
-        this.el.fullscreen.value = this.values.fullscreen ? 'fullscreen' : 'windowed';
+        // Reset all settings, after a short confirmation in the header.
+        const ask = on => {
+            this.el.resetAsk.hidden = !on;
+            this.el.resetAll.hidden = on;
+        };
+        this.el.resetAll.onclick = () => ask(true);
+        $('setResetNo').onclick = () => ask(false);
+        $('setResetYes').onclick = () => {
+            ask(false);
+            this.resetAll();
+        };
+        $('optionsBackBtn').addEventListener('click', () => ask(false));
+
         this.el.fullscreen.onchange = () => this.setFullscreen(this.el.fullscreen.value === 'fullscreen');
         document.addEventListener('fullscreenchange', () => {
             const on = !!document.fullscreenElement;
@@ -127,13 +182,20 @@ const Settings = {
         addEventListener('pointerdown', restore, true);
         addEventListener('keydown', restore, true);
 
-        this.showTab('graphics');
+        this.showTab('video');
+        this.sync();
         this.apply();
     },
 
     // God mode is per browser, so it only ever affects the player who turned it on.
     god() {
         return this.values.devMode && this.values.godMode;
+    },
+
+    // Reduced motion: the saved choice, or the system setting while there is none.
+    reducedMotion() {
+        const r = this.values.reducedMotion;
+        return r === null ? !!(this.motionQuery && this.motionQuery.matches) : !!r;
     },
 
     showTab(name) {
@@ -145,13 +207,46 @@ const Settings = {
         });
     },
 
+    // Puts every control on the screen in line with `values`.
+    sync() {
+        const v = this.values;
+        const $ = id => document.getElementById(id);
+        for (const [id, name] of this.ranges) {
+            $(id).value = v[name];
+        }
+        for (const [id, name] of this.toggles) {
+            $(id).checked = !!v[name];
+        }
+        for (const k in this.choices) {
+            this.el[k].value = v[k];
+        }
+        this.el.crossColor.value = v.crossColor;
+        this.el.reduce.checked = this.reducedMotion();
+        this.el.fullscreen.value = document.fullscreenElement || v.fullscreen ? 'fullscreen' : 'windowed';
+    },
+
     set(name, value) {
         this.values[name] = value;
         this.apply();
+        this.save();
+    },
+
+    save() {
         try {
             localStorage.setItem(this.key, JSON.stringify(this.values));
         } catch (e) {
         }
+    },
+
+    resetAll() {
+        Object.assign(this.values, this.defaults);
+        if (document.fullscreenElement) {
+            this.setFullscreen(false);
+        }
+        Keys.resetDefaults('Settings and controls reset to defaults.');
+        this.sync();
+        this.apply();
+        this.save();
     },
 
     apply() {
@@ -161,7 +256,14 @@ const Settings = {
             rebuildRenderer(DETAIL.preset(v.quality).antialias);
         }
         this.applyResolution();
-        document.documentElement.classList.toggle('dark', v.darkMode);
+        const root = document.documentElement;
+        root.classList.toggle('dark', v.darkMode);
+        root.classList.toggle('reduce-motion', this.reducedMotion());
+        // Low quality skips the blur behind the pause menu (the run keeps drawing in co-op).
+        root.classList.toggle('q-low', v.quality === 'low');
+        root.style.setProperty('--ui-scale', v.uiScale);
+        Crosshair.apply(v);
+        Sfx.setVolumes(v.volMaster, v.volUi);
 
         CONFIG.fov = v.fov;
         camera.fov = v.fov;
@@ -214,9 +316,13 @@ const Settings = {
         const color = this.fpsColors.find(c => c[0] === v.fpsColor);
         this.el.fpsColor.innerHTML = `<i class="swatch ${color[0]}"></i>${color[1]}`;
 
-        this.el.scaleOut.textContent = Math.round(v.renderScale * 100) + '%';
-        this.el.fovOut.textContent = v.fov + '°';
-        this.el.sensOut.textContent = v.sensitivity;
+        for (const [id, name, show] of this.ranges) {
+            const out = document.getElementById(id + 'Out');
+            const text = String(show(v[name]));
+            if (out.textContent !== text) {
+                out.textContent = text;
+            }
+        }
     },
 
     applyResolution() {

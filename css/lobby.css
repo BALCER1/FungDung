@@ -1,0 +1,328 @@
+/* Multiplayer, Host, Join and Lobby screens (js/lobby.js), and the Profile screen (js/profile.js). */
+
+.sheet h1,
+#profileMenu h1 {
+    text-shadow: 0 0 1.1rem var(--glow);
+}
+
+/* Multiplayer chooser: a short stack of slabs like the main menu. */
+#multiMenu .menuStack {
+    align-items: stretch;
+}
+
+/* ---------------------------------------------------------------- join list */
+
+#joinList {
+    display: flex;
+    flex-direction: column;
+    gap: .4rem;
+    max-height: none;
+}
+
+#joinMenu .panel {
+    display: flex;
+    flex-direction: column;
+    width: min(40rem, 94vw);
+}
+
+#joinMenu .joinHead {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 4.5rem;
+    gap: .75rem;
+    padding: 0 .9rem .35rem;
+    font-family: var(--font-head);
+    font-size: .7rem;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--faint);
+}
+
+#joinMenu .panel:has(#joinList:empty) .joinHead,
+#joinMenu .panel:has(#joinList[hidden]) .joinHead {
+    display: none;
+}
+
+#joinMenu .joinHead span:last-child {
+    text-align: right;
+}
+
+.screen button.lobbyRow {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .75rem;
+    width: 100%;
+    margin: 0;
+    padding: .6rem .9rem;
+    font: 400 .95rem/1.25 var(--font-body);
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--text);
+    background: var(--slab);
+    border: 1px solid var(--line-2);
+    border-left: 3px solid var(--line-2);
+    box-shadow: 0 .12rem 0 var(--slab-edge);
+}
+
+.screen button.lobbyRow:hover:not(:disabled) {
+    border-color: var(--accent);
+}
+
+.lobbyRow .lobbyIcon {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+    min-width: 1.1rem;
+}
+
+.lobbyRow .lobbyIcon svg {
+    width: 1rem;
+    height: 1rem;
+    color: var(--lav);
+}
+
+.lobbyRow .lobbyMain {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.lobbyRow .lobbyName {
+    overflow: hidden;
+    font-family: var(--font-head);
+    font-weight: 600;
+    letter-spacing: .02em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lobbyRow .lobbyHost {
+    overflow: hidden;
+    font-size: .8rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+}
+
+.lobbyTag {
+    display: inline-block;
+    padding: 0 .35rem;
+    font-family: var(--font-head);
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    line-height: 1.5;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    border-radius: 2px;
+    box-shadow: 0 0 .5rem var(--glow);
+}
+
+.lobbyRow .lobbyCount {
+    min-width: 3rem;
+    font-family: var(--font-head);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    color: var(--accent);
+}
+
+.lobbyRow.full .lobbyCount {
+    color: var(--coral);
+}
+
+/* ---------------------------------------------------------------- lobby (waiting room)
+   The screen is see-through: js/lobby-stage.js draws the podiums and players on the game canvas
+   behind it. Title and status at the top, name plates over the podiums, buttons at the bottom. */
+
+#lobbyMenu {
+    justify-content: space-between;
+    align-items: stretch;
+    padding: 1.4rem clamp(1rem, 4vw, 3rem) 1.6rem;
+    background: transparent;
+    pointer-events: none;
+}
+
+#lobbyMenu button,
+#lobbyMenu .lPlate {
+    pointer-events: auto;
+}
+
+.lobbyTop {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.lobbyHead h1 {
+    margin: 0;
+    font-size: 2.2rem;
+}
+
+#lobbyHostNote {
+    margin: .2rem 0 0;
+    font-size: .9rem;
+    white-space: pre-wrap;
+}
+
+#lobbyPlayers {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.lPlate {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .25rem;
+    min-width: 7.5rem;
+    padding: .45rem .75rem .5rem;
+    box-sizing: border-box;
+    text-align: center;
+    background: var(--panel);
+    border: 1px solid var(--line-2);
+    border-top: 3px solid var(--pc, var(--line-2));
+    border-radius: var(--radius);
+    box-shadow: 0 .4rem 1.2rem rgba(0, 0, 0, .12);
+    will-change: transform;
+}
+
+.lPlate.empty {
+    min-width: 0;
+    padding: .25rem .7rem;
+    background: transparent;
+    border: 1px dashed var(--line-2);
+    box-shadow: none;
+    opacity: .7;
+}
+
+.lHead {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+    max-width: 14rem;
+}
+
+.lName {
+    overflow: hidden;
+    font-family: var(--font-head);
+    font-size: 1.15rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lPlate.empty .lName {
+    font-size: .95rem;
+    font-weight: 500;
+    color: var(--muted);
+}
+
+.lPlate .badge.you {
+    padding: 0 .3rem;
+    font-family: var(--font-head);
+    font-size: .65rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--accent);
+    border: 1px solid currentColor;
+    border-radius: var(--radius-sm);
+}
+
+.lCrown {
+    flex: none;
+    width: 1.05rem;
+    height: .7rem;
+    color: var(--cream);
+}
+
+.lTags {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    font-size: .78rem;
+}
+
+.lReady {
+    padding: .05rem .45rem;
+    border-radius: 1rem;
+    color: var(--muted);
+    border: 1px solid var(--line-2);
+}
+
+.lPlate.ready .lReady {
+    color: var(--accent-ink);
+    background: var(--accent-fill);
+    border-color: var(--accent-fill);
+}
+
+.lPing {
+    font-variant-numeric: tabular-nums;
+    color: var(--faint);
+}
+
+.screen .lPlate button.lKick {
+    margin-top: .15rem;
+    padding: .2rem .6rem;
+    font-size: .68rem;
+}
+
+.screen .lPlate button.lKick.armed {
+    color: var(--coral-ink);
+    background: var(--coral);
+    border-color: var(--coral);
+}
+
+.lobbyBar {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .4rem;
+}
+
+#lobbyMsg {
+    min-height: 1.1rem;
+    margin: 0;
+    padding: .1rem .6rem;
+    border-radius: var(--radius-sm);
+}
+
+#lobbyMsg:not(:empty) {
+    background: var(--panel);
+}
+
+.lobbyButtons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .6rem;
+}
+
+.lobbyButtons button {
+    width: 12rem;
+    text-align: center;
+}
+
+/* Ready: a light slab that fills with the accent once you are ready. */
+.screen button.ready.on {
+    color: var(--accent-ink);
+    background: var(--accent-fill);
+    border-color: var(--accent-fill);
+}
+
+#lobbyStartBtn:disabled {
+    opacity: .5;
+}
+
+/* ---------------------------------------------------------------- profile */
+
+#profileMenu .panel .row label {
+    flex: none;
+}

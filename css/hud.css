@@ -1,0 +1,477 @@
+/* In-game HUD. Only colours and fonts follow the menu palette here; positions and sizes are as
+   before. Text and panel sizes are in rem, so Settings > Interface > UI scale scales them. Several
+   HUD pieces are built in JS (vitals.js, life.js, arsenal.js, damage-numbers.js, enemy-kit.js) and
+   use the variables below in their inline styles. */
+
+:root {
+    --hud-text: #eef2f6;
+    --hud-muted: #a3acbc;
+    --hud-shadow: 0 1px 3px rgba(5, 8, 14, .75), 0 0 8px rgba(5, 8, 14, .35);
+    --hud-panel: rgba(18, 22, 31, .72);
+    --hud-line: rgba(205, 218, 240, .16);
+    --hud-accent: #afd5c8;
+    --hud-lav: #c9c1e2;
+    --hud-cream: #ece2cd;
+    --hud-coral: #e7b0a7;
+    --hud-ok: #afd5c8;
+    --hud-mid: #efd09a;
+    --hud-low: #ec9093;
+    --hud-hp: #e6ecef;
+    --hud-font: var(--font-head);
+
+    /* Damage numbers and coloured hit markers: same meanings as before (grey shell, yellow plate
+       break, green flesh, orange critical, red kill), softened toward the palette. */
+    --dmg-shell: #d6d2c8;
+    --dmg-break: #f6d27a;
+    --dmg-flesh: #8ff0bf;
+    --dmg-crit: #f7a35c;
+    --dmg-kill: #ff5f6d;
+}
+
+#hud {
+    pointer-events: none;
+    font-family: var(--font-body);
+}
+
+/* The crosshair is an SVG built by js/crosshair.js (Settings > Interface > Crosshair). */
+#cross {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    line-height: 0;
+    transform: translate(-50%, -50%);
+}
+
+#stageLabel {
+    position: fixed;
+    left: 12px;
+    top: calc(12px + var(--perf-l, 0px));
+    padding: 4px 10px;
+    font: 600 .875rem var(--hud-font);
+    letter-spacing: .03em;
+    color: var(--hud-text);
+    background: var(--hud-panel);
+    box-shadow: inset 2px 0 0 var(--hud-accent);
+}
+
+#tip {
+    position: fixed;
+    left: 50%;
+    top: 58%;
+    transform: translateX(-50%);
+    padding: 6px 14px;
+    font: 600 .8125rem var(--hud-font);
+    letter-spacing: .04em;
+    color: var(--hud-text);
+    background: var(--hud-panel);
+    box-shadow: inset 0 0 0 1px var(--hud-line);
+}
+
+#tip span {
+    color: var(--hud-accent);
+}
+
+#party {
+    position: fixed;
+    left: 12px;
+    top: calc(46px + var(--perf-l, 0px));
+    z-index: 6;
+    padding: 5px 10px;
+    font-size: .8125rem;
+    line-height: 1.5;
+    color: var(--hud-text);
+    background: var(--hud-panel);
+    border-radius: 4px;
+    white-space: pre;
+    pointer-events: none;
+}
+
+#travelPrompt {
+    position: fixed;
+    left: 50%;
+    top: 84px;
+    z-index: 6;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 14px;
+    font-size: .875rem;
+    color: var(--hud-text);
+    background: var(--hud-panel);
+    border: 1px solid var(--hud-coral);
+    border-radius: 6px;
+    box-shadow: 0 0 10px rgba(231, 176, 167, .15);
+}
+
+#travelPrompt button {
+    padding: 5px 12px;
+    font: 600 .8125rem var(--hud-font);
+    letter-spacing: .04em;
+    color: #2b1310;
+    background: var(--hud-coral);
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+/* FPS counter (js/perf.js). Pinned web font; falls back to the system monospace offline. */
+@font-face {
+    font-family: "JetBrains Mono";
+    font-weight: 400;
+    font-display: swap;
+    src: url("https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.2.5/files/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "JetBrains Mono";
+    font-weight: 600;
+    font-display: swap;
+    src: url("https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.2.5/files/jetbrains-mono-latin-600-normal.woff2") format("woff2");
+}
+
+#perf {
+    position: fixed;
+    top: 12px;
+    z-index: 20;
+    padding: 5px 9px;
+    border-radius: 6px;
+    font: 600 12px/1.15 "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+#perf.p-tl {
+    left: 12px;
+}
+
+#perf.p-tr {
+    right: 12px;
+}
+
+#perf.p-tc {
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+#perf.c-white {
+    color: #fff;
+    background: rgba(12, 14, 18, .42);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .5);
+}
+
+#perf.c-black {
+    color: #111;
+    background: rgba(255, 255, 255, .62);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08);
+}
+
+/* Inverted: white blended by difference, so it is the opposite of whatever is behind it. */
+#perf.c-invert {
+    color: #fff;
+    background: none;
+    mix-blend-mode: difference;
+}
+
+#perf .pfLine {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+}
+
+#perf b {
+    font-weight: 600;
+}
+
+#perf i {
+    font-size: 9.5px;
+    font-style: normal;
+    font-weight: 400;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    opacity: .7;
+}
+
+#perf .pfLine b {
+    min-width: 3ch;
+    font-size: 14px;
+    text-align: right;
+}
+
+#perf .pfLine b.pfMs {
+    min-width: 4ch;
+}
+
+#perf .pfDot {
+    align-self: center;
+    width: 3px;
+    height: 3px;
+    margin: 0 4px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: .45;
+}
+
+#perf canvas {
+    display: block;
+    width: 198px;
+    height: 44px;
+    margin: 6px 0 5px;
+}
+
+#perf .pfGrid {
+    display: grid;
+    grid-template-columns: auto 1fr auto 1fr;
+    gap: 3px 8px;
+    align-items: baseline;
+}
+
+#perf .pfGrid b {
+    font-size: 11px;
+    text-align: right;
+}
+
+#perf.basic canvas,
+#perf.basic .pfGrid {
+    display: none;
+}
+
+#perf.detailed {
+    padding: 7px 10px 8px;
+}
+
+#perf.detailed .pfLine b.pfFps {
+    font-size: 20px;
+}
+
+#perf.detailed .pfDot {
+    margin-left: auto;
+    opacity: 0;
+}
+
+/* Party screen (js/party-board.js), held open with the party key (Tab). */
+#partyBoard {
+    position: fixed;
+    left: 50%;
+    top: 16%;
+    z-index: 15;
+    width: 37.5rem;
+    max-width: calc(100vw - 1.5rem);
+    padding: 0.875rem 1rem 0.75rem;
+    box-sizing: border-box;
+    color: var(--hud-text);
+    background: rgba(18, 22, 31, .86);
+    border: 1px solid var(--hud-line);
+    border-radius: 0.625rem;
+    box-shadow: 0 0.625rem 2.5rem rgba(0, 0, 0, .45);
+    transform: translateX(-50%);
+    font: 0.8125rem/1.3 var(--font-body);
+    pointer-events: none;
+}
+
+#partyBoard .pbHead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.625rem;
+    border-bottom: 1px solid var(--hud-line);
+}
+
+#partyBoard .pbHead b {
+    overflow: hidden;
+    font-family: var(--font-head);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#partyBoard .pbHead span,
+#partyBoard .pbCols,
+#partyBoard .pbFoot,
+#partyBoard .pbStatus,
+#partyBoard .pbRoute {
+    color: var(--hud-muted);
+}
+
+#partyBoard .pbCols,
+#partyBoard .pbRow {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr) 9.375rem 6rem 3.25rem;
+    gap: 0.75rem;
+    align-items: center;
+}
+
+#partyBoard .pbCols {
+    padding: 0.5rem 0.375rem 0.25rem;
+    font-size: 0.6562rem;
+    font-weight: 600;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+}
+
+#partyBoard .pbRow {
+    margin-top: 0.25rem;
+    padding: 0.375rem;
+    background: rgba(255, 255, 255, .04);
+    border-radius: 0.4375rem;
+}
+
+#partyBoard .pbRow.me {
+    background: rgba(255, 255, 255, .09);
+}
+
+#partyBoard .pbRow img {
+    display: block;
+    width: 2.5rem;
+    height: 2.5rem;
+    transition: transform .25s ease, filter .25s ease, opacity .25s ease;
+}
+
+#partyBoard .pbRow[data-state=down] img {
+    transform: rotate(-75deg) translateX(-0.25rem);
+}
+
+#partyBoard .pbRow[data-state=dead] img {
+    filter: grayscale(1);
+    opacity: .45;
+}
+
+#partyBoard .pbRow[data-state=dead] .pbName b {
+    color: var(--hud-muted);
+}
+
+#partyBoard .pbName {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+#partyBoard .pbName b {
+    overflow: hidden;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+}
+
+#partyBoard .pbName span {
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    color: var(--hud-cream);
+}
+
+#partyBoard .pbStatus {
+    margin-top: 0.125rem;
+    overflow: hidden;
+    font-size: 0.75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#partyBoard .pbRow[data-state=down] .pbStatus {
+    color: var(--hud-coral);
+}
+
+#partyBoard .pbHp {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.7188rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--hud-text);
+}
+
+#partyBoard .pbBar {
+    height: 0.4375rem;
+    overflow: hidden;
+    background: rgba(255, 255, 255, .1);
+    border-radius: 0.25rem;
+}
+
+#partyBoard .pbBar i {
+    display: block;
+    height: 100%;
+    border-radius: 0.25rem;
+    transition: width .2s ease;
+}
+
+#partyBoard .pbBar i.ok {
+    background: var(--hud-ok);
+}
+
+#partyBoard .pbBar i.mid {
+    background: var(--hud-mid);
+}
+
+#partyBoard .pbBar i.low {
+    background: var(--hud-low);
+}
+
+#partyBoard .pbPing {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+#partyBoard .pbSig {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 0.125rem;
+    height: 0.875rem;
+}
+
+#partyBoard .pbSig i {
+    width: 0.25rem;
+    background: rgba(255, 255, 255, .16);
+    border-radius: 1px;
+}
+
+#partyBoard .pbSig i:nth-child(1) { height: 25%; }
+#partyBoard .pbSig i:nth-child(2) { height: 50%; }
+#partyBoard .pbSig i:nth-child(3) { height: 75%; }
+#partyBoard .pbSig i:nth-child(4) { height: 100%; }
+
+#partyBoard .pbSig[data-q=good] { color: var(--hud-ok); }
+#partyBoard .pbSig[data-q=fair] { color: #c6eba0; }
+#partyBoard .pbSig[data-q=poor] { color: var(--hud-mid); }
+#partyBoard .pbSig[data-q=bad] { color: var(--hud-low); }
+
+#partyBoard .pbSig[data-n="1"] i:nth-child(-n+1),
+#partyBoard .pbSig[data-n="2"] i:nth-child(-n+2),
+#partyBoard .pbSig[data-n="3"] i:nth-child(-n+3),
+#partyBoard .pbSig[data-n="4"] i {
+    background: currentColor;
+}
+
+#partyBoard .pbSig[data-q=bad][data-n="0"] i {
+    background: rgba(255, 107, 107, .35);
+}
+
+#partyBoard .pbRoute {
+    font-size: 0.75rem;
+}
+
+#partyBoard .pbFoot {
+    margin-top: 0.625rem;
+    font-size: 0.7188rem;
+}
+
+@media (max-width: 560px) {
+    #partyBoard .pbCols,
+    #partyBoard .pbRow {
+        grid-template-columns: 2.125rem minmax(0, 1fr) 5.625rem 5rem;
+    }
+
+    #partyBoard .pbCols span:last-child,
+    #partyBoard .pbRoute {
+        display: none;
+    }
+}

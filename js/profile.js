@@ -95,6 +95,9 @@ const Profile = {
     },
 
     say(el, text, good = false) {
+        if (text && !good && text !== el.textContent) {
+            Sfx.play('error');
+        }
         el.textContent = text || '';
         el.classList.toggle('ok', !!text && good);
         el.classList.toggle('err', !!text && !good);

@@ -269,10 +269,11 @@ const Arsenal = {
     makeHud() {
         const hud = document.getElementById('hud');
         const el = document.createElement('div');
-        el.style.cssText = 'position:fixed;right:16px;bottom:14px;text-align:right;color:#fff;font:600 14px system-ui,sans-serif;text-shadow:0 1px 3px #000a';
+        el.style.cssText = 'position:fixed;right:16px;bottom:14px;text-align:right;color:var(--hud-text);font:600 .875rem var(--hud-font);' +
+            'letter-spacing:.03em;text-shadow:var(--hud-shadow)';
         const shield = '<svg data-g viewBox="0 0 16 18" style="width:13px;height:15px;vertical-align:-2px;margin-right:5px;display:none">' +
             '<path d="M8 1 L15 4 V9 C15 13 12 16 8 17 C4 16 1 13 1 9 V4 Z" fill="#9fc3d8" fill-opacity=".35" stroke="#cfe6f2" stroke-width="1.6" stroke-linejoin="round"/></svg>';
-        el.innerHTML = '<div data-n style="opacity:.8"></div><div><span data-a style="font-size:30px"></span> ' + shield + '<span data-m style="opacity:.6"></span></div>' +
+        el.innerHTML = '<div data-n style="opacity:.8"></div><div><span data-a style="font-size:1.875rem;font-weight:700"></span> ' + shield + '<span data-m style="opacity:.6"></span></div>' +
             '<div style="height:3px;background:#fff3;margin-top:4px"><i data-r style="display:block;height:100%;width:0"></i></div>';
         (hud || document.body).appendChild(el);
         this.hudEl = el;

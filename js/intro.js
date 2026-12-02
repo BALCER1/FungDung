@@ -1,3 +1,5 @@
+// SporeBound title card (#intro in Proj.html, styled in css/menu.css) over the main menu when the
+// page opens. Any key, click or touch skips it. Tunables in CONFIG.intro.
 const Intro = {
     el: null,
     done: false,
@@ -27,18 +29,7 @@ const Intro = {
             e.preventDefault();
             this.end();
         });
-        const img = document.getElementById('introImg');
-        if (window.introShownAt) {
-            this.schedule();
-        } else {
-            img.addEventListener('load', () => this.schedule(), { once: true });
-            img.addEventListener('error', () => this.end(), { once: true });
-            this.timers.push(setTimeout(() => {
-                if (!window.introShownAt) {
-                    this.end();
-                }
-            }, C.wait * 1000));
-        }
+        this.schedule();
     },
 
     schedule() {

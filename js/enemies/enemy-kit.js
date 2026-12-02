@@ -1998,6 +1998,9 @@ const Enemies = {
         }
         if (!shot || !shot.by || shot.by === Players.local) {
             DamageNumbers.add(e.id, amount, point, kind);
+            if (kind === 'kill') {
+                RunStats.kill();
+            }
         }
     },
 

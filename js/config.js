@@ -15,14 +15,20 @@ const CONFIG = {
     touch: { look: 2.2, stick: 60, dead: 0.12, sprint: 0.95 },
     stages: 12,
     version: '1.0',
-    netVersion: 17,
+    netVersion: 18,
     coopEnemyCount: 0.3,
     coopEnemyDamage: 0.3,
     coopEnemyHealth: 0,
     netRate: 20,
     travelCountdown: 15,
     loading: { syncWait: 3, warmFrames: 3, fade: 0.35, holdMax: 6 },
-    intro: { time: 3, wait: 3, fade: 0.6, settle: 0.6 },
+    // Title card (js/intro.js): seconds shown, fade-out seconds, and the minimum time after Game.init.
+    intro: { time: 2.6, fade: 0.6, settle: 0.6 },
+    // Interface sounds (js/sfx.js): overall level, shortest gap between repeats of a sound, the
+    // low-pass that keeps them warm (Hz), and the room reverb (wet level, length in seconds).
+    sfx: { level: 1, gap: { any: 0.04, hover: 0.06 }, warmth: 3200, reverb: 0.22, room: 1.1 },
+    // Crosshair base size in px per style, at Settings > Interface > Size 100% (js/crosshair.js).
+    crosshair: { dot: 6, cross: 16, gap: 20, circle: 18 },
     maxPlayers: 4,
     downed: {
         bleedout: 30,
@@ -68,6 +74,25 @@ const CONFIG = {
         pingTimeout: 16,
         stun: 'stun:stun.l.google.com:19302',
         stunTimeout: 3
+    },
+    // Lobby waiting room (js/lobby-stage.js). podiums: [x, z, height], front first; podium 0 is
+    // always the local player; the back one stands tall enough to be seen over them. camera / look:
+    // camera position and the point it looks at. fog: start and end distance into the background
+    // colour. plateY: name plate height above a podium (the front player's plate sits under their
+    // podium instead, plateFront in front of it). turn: how far (rad) players stand turned from the
+    // camera, three-quarters on, so their gun shows side-on. hop: height and time (s) of the little jump when
+    // a player readies up.
+    lobbyStage: {
+        podiums: [[0, 0.8, 0.15], [-2.25, -0.9, 0.75], [2.25, -0.9, 0.75], [0, -3.1, 1.85]],
+        camera: [0, 2.7, 11.6],
+        look: [0, 1.3, -1],
+        turn: 0.55,
+        fov: 34,
+        fog: [12, 30],
+        plateY: 2.2,
+        plateFront: 0.8,
+        hop: 0.28,
+        hopTime: 0.45
     },
     // Party screen (hold Tab, js/party-board.js). bars: ping in ms at or under which a player shows
     // 4, 3 or 2 signal bars (1 above that). stale: seconds with nothing heard from a player before
@@ -177,11 +202,10 @@ const DETAIL = {
 
 const BOOT = (() => {
     try {
-        return JSON.parse(localStorage.getItem('fungdung.settings')) || {};
+        return JSON.parse(localStorage.getItem('sporebound.settings')) || {};
     } catch (e) {
         return {};
     }
 })();
 // The first renderer's antialiasing comes from the saved quality preset (see `rebuildRenderer`).
-DETAIL.antialias = DETAIL.preset(BOOT.quality ||
-    (BOOT.gunDetail === 'potato' ? 'low' : BOOT.gunDetail === 'medium' ? 'medium' : 'high')).antialias;
+DETAIL.antialias = DETAIL.preset(BOOT.quality || 'high').antialias;

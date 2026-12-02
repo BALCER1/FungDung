@@ -4,7 +4,8 @@ const DamageNumbers = {
     list: [],
     root: null,
     rank: { shell: 1, flesh: 2, break: 3, crit: 4, kill: 5 },
-    colors: { shell: '#d8d2c4', break: '#ffd36b', flesh: '#7dffb5', crit: '#ff9a3c', kill: '#ff3b4e' },
+    // CSS colours (css/hud.css), also used by the coloured hit markers (Enemies.hitmark).
+    colors: { shell: 'var(--dmg-shell)', break: 'var(--dmg-break)', flesh: 'var(--dmg-flesh)', crit: 'var(--dmg-crit)', kill: 'var(--dmg-kill)' },
     _v: new THREE.Vector3(),
 
     mode() {
@@ -42,7 +43,7 @@ const DamageNumbers = {
         }
         n.el.textContent = Math.max(1, Math.round(n.value));
         n.el.style.color = this.colors[n.kind];
-        n.el.style.fontSize = (n.kind === 'crit' || n.kind === 'kill' ? K.bigSize : K.size) + 'px';
+        n.el.style.fontSize = (n.kind === 'crit' || n.kind === 'kill' ? K.bigSize : K.size) / 16 + 'rem';
     },
 
     make() {
@@ -52,7 +53,7 @@ const DamageNumbers = {
             document.getElementById('hud').appendChild(this.root);
         }
         const el = document.createElement('div');
-        el.style.cssText = 'position:absolute;left:0;top:0;font-weight:bold;font-family:inherit;white-space:nowrap;will-change:transform,opacity;' +
+        el.style.cssText = 'position:absolute;left:0;top:0;font-weight:700;font-family:var(--hud-font);white-space:nowrap;will-change:transform,opacity;' +
             'text-shadow:0 0 3px #000,1px 1px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000';
         this.root.appendChild(el);
         return el;

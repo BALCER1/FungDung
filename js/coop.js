@@ -274,6 +274,15 @@ const Coop = {
     FIELDS: 17,
     WAIT_TEXT: 'Waiting for host to choose the next room...',
     COLORS: [0xff6b6b, 0x4dabf7, 0xffd43b, 0x69db7c],
+
+    // A player's party colour: the one the host gave them on joining (roster `c`), so it stays the
+    // same for the whole session. Singleplayer (no roster) is the first colour.
+    colorOf(id) {
+        const i = Net.roster.findIndex(p => p.id === id);
+        const r = Net.roster[i];
+        const c = r && Number.isInteger(r.c) ? r.c : Math.max(0, i);
+        return this.COLORS[c % this.COLORS.length];
+    },
     uiStates: { playing: true, paused: true, options: true, mapview: true, map: true, entering: true },
     promptStates: { playing: true, paused: true, options: true, mapview: true, entering: true },
 
@@ -691,6 +700,9 @@ const Coop = {
             if (Array.isArray(d)) {
                 const point = new THREE.Vector3(+d[2] || 0, +d[3] || 0, +d[4] || 0);
                 DamageNumbers.add(d[0], +d[1] || 0, point, String(d[5]));
+                if (d[5] === 'kill') {
+                    RunStats.kill();
+                }
             }
         }
     },
@@ -765,9 +777,8 @@ const Coop = {
 
     updateAvatars(dt) {
         const drawn = Game.state !== 'map';
-        let i = 0;
         for (const r of Net.roster) {
-            const color = this.COLORS[i++ % this.COLORS.length];
+            const color = this.colorOf(r.id);
             const p = r.id === Net.id ? null : Players.get(r.id);
             if (!p) {
                 continue;
